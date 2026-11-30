@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -145,6 +146,13 @@ func (i *Ingester) SourceID() string { return i.Connector.SourceID() }
 func (i *Ingester) Ingest(ctx context.Context) (IngestResult, error) {
 	raws, err := i.Connector.Fetch(ctx)
 	if err != nil {
+		// An outage does not extend a purge source's window: what it may no
+		// longer keep still goes at its age limit (nagus-z6y).
+		if i.OfferRetention.Policy == offer.Purge {
+			var res IngestResult
+			i.purgeStaleItems(ctx, &res)
+			i.applyOfferRetention(ctx, &res)
+		}
 		return IngestResult{}, err
 	}
 	res := IngestResult{Fetched: len(raws)}
@@ -284,18 +292,7 @@ func (i *Ingester) Ingest(ctx context.Context) (IngestResult, error) {
 		}
 		res.Stored++
 	}
-	if i.StaleAfter > 0 && i.Connector != nil && i.Store != nil {
-		cutoff := i.now().Add(-i.StaleAfter)
-		purged, derr := i.Store.DeleteStale(ctx, i.Connector.SourceID(), cutoff)
-		if derr != nil {
-			i.logf("ingest: purge stale %s failed: %v", i.Connector.SourceID(), derr)
-		} else {
-			res.Purged = purged
-			if purged > 0 {
-				i.logf("ingest: purged %d stale %s items older than %s", purged, i.Connector.SourceID(), i.StaleAfter)
-			}
-		}
-	}
+	i.purgeStaleItems(ctx, &res)
 	i.keepOffers(ctx, &res)
 	if i.AfterIngest != nil {
 		i.AfterIngest(ctx, res)
@@ -310,6 +307,8 @@ func (i *Ingester) keepOffers(ctx context.Context, res *IngestResult) {
 	if i.Offers == nil || i.Connector == nil {
 		return
 	}
+	// Deferred so no early return below can skip it (nagus-z6y).
+	defer i.applyOfferRetention(ctx, res)
 	src := i.Connector.SourceID()
 	now := i.now()
 
@@ -341,6 +340,15 @@ func (i *Ingester) keepOffers(ctx context.Context, res *IngestResult) {
 			i.logf("ingest: purge mail state %s failed: %v", src, err)
 		}
 	}
+}
+
+// applyOfferRetention applies the source's retention policy. It is about AGE,
+// not absence, so unlike expiry it does not need a complete fetch.
+func (i *Ingester) applyOfferRetention(ctx context.Context, res *IngestResult) {
+	if i.Offers == nil || i.Connector == nil {
+		return
+	}
+	src, now := i.Connector.SourceID(), i.now()
 	if i.OfferRetention.Policy != "" {
 		n, err := i.Offers.ApplyRetention(ctx, src, i.OfferRetention, now)
 		if err != nil {
@@ -351,6 +359,40 @@ func (i *Ingester) keepOffers(ctx context.Context, res *IngestResult) {
 			res.OffersPurged = n
 		}
 	}
+}
+
+// purgeStaleItems deletes this source's items older than StaleAfter.
+func (i *Ingester) purgeStaleItems(ctx context.Context, res *IngestResult) {
+	if i.StaleAfter > 0 && i.Connector != nil && i.Store != nil {
+		cutoff := i.now().Add(-i.StaleAfter)
+		purged, derr := i.Store.DeleteStale(ctx, i.Connector.SourceID(), cutoff)
+		if derr != nil {
+			i.logf("ingest: purge stale %s failed: %v", i.Connector.SourceID(), derr)
+		} else {
+			res.Purged = purged
+			if purged > 0 {
+				i.logf("ingest: purged %d stale %s items older than %s", purged, i.Connector.SourceID(), i.StaleAfter)
+			}
+		}
+	}
+}
+
+// rawSellerAspects are raw seller values a connector hands the extractor, which
+// turns them into coarse tiers on the item. They are never persisted
+// (SECURITY.md): a fine-grained tuple of them is a quasi-identifier.
+var rawSellerAspects = []string{
+	"seller_feedback_pct", "seller_feedback_score",
+	"seller_account_age_days", "seller_recent_sales",
+}
+
+// storedAspects is aspects without rawSellerAspects. It copies: the extractor
+// still reads the listing's own map.
+func storedAspects(aspects map[string]string) map[string]string {
+	out := maps.Clone(aspects)
+	for _, k := range rawSellerAspects {
+		delete(out, k)
+	}
+	return out
 }
 
 // offerFromRaw maps a fetched listing into the offer layer. Title/Body cross
@@ -377,7 +419,7 @@ func offerFromRaw(r listing.Raw, now time.Time) offer.Offer {
 		Currency:    r.Currency,
 		Condition:   r.ConditionRaw,
 		Seller:      r.Aspects["seller"],
-		Aspects:     r.Aspects,
+		Aspects:     storedAspects(r.Aspects),
 		ProductHint: hint,
 		LastSeen:    seen,
 		EndsAt:      r.EndsAt,
