@@ -145,8 +145,9 @@ rate-remaining response header. On exhaustion it backs off until the next UTC da
 ## eBay content freshness (License 8.1(b))
 
 Stored eBay listings must be deleted once no longer public and displayed data
-must be < 6h older than eBay. After each ingest the hdd pipeline purges eBay
-items not re-seen within `EbayContentMaxAge` (6h): live listings are re-ingested
+must be < 6h older than eBay. After each ingest -- an incomplete or
+failed fetch included, so an outage over 6h empties them -- nagus purges eBay
+items, offers and price history not re-seen within `EbayContentMaxAge` (6h): live listings are re-ingested
 (their `SeenAt` refreshed), stale/ended ones fall past the cutoff and are removed.
 **Set `serve.ingestInterval` well under 6h** (e.g. 30m-1h) so live listings are
 refreshed before the window closes. Non-eBay sources are not eBay Content and are
