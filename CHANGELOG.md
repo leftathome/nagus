@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Listings are held after their eBay offer is purged** (nagus-z6y): new table
+  `held_listings` (source id, item number, quark product id, first
+  recorded price, currency, condition, first/last seen, stated end), filled before the purge in its
+  transaction, so that a listing can be checked when it ends (nagus-dhh). No
+  text, link or seller. Forgotten 24 hours after a stated end, or 90 days after
+  it was last newly seen. Nothing reads it yet.
+
 ### Security
 
 - **eBay offers are deleted 6 hours after they were last seen, as documented**

@@ -19,6 +19,8 @@ type MemoryStore struct {
 	// mail-reader state (MailState, nagus-p7x), created on first use.
 	mailOnce  sync.Once
 	mailState *memMailState
+
+	held map[[2]string]Held
 }
 
 // NewMemoryStore returns an empty MemoryStore.
@@ -270,6 +272,9 @@ func (m *MemoryStore) ApplyRetention(ctx context.Context, sourceID string, r Ret
 	hcut, purgeHistory := r.HistoryCutoff(now)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if r.Holds() {
+		m.hold(sourceID, r, now)
+	}
 	n := 0
 	for id, o := range m.offers {
 		if sourceID != "" && o.SourceID != sourceID {

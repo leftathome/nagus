@@ -153,6 +153,12 @@ items, offers and price history not re-seen within `EbayContentMaxAge` (6h): liv
 refreshed before the window closes. Non-eBay sources are not eBay Content and are
 not purged under this rule.
 
+What survives the purge is `held_listings` (operator decision, 2026-11-30): the
+item number, quark product id, first recorded price, condition and dates of a listing, with no
+text, link or seller, kept until 24 hours after its stated end or at most 90
+days. Delete pre-upgrade dumps once the release is verified: they still hold the
+purged rows.
+
 ### Sandbox testing
 
 To validate against the real eBay APIs without spending the production budget,

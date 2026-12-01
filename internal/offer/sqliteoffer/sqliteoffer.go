@@ -184,6 +184,10 @@ func New(dsn string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("sqliteoffer: mail state schema: %w", err)
 	}
+	if _, err := db.Exec(heldSchema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("sqliteoffer: held listings schema: %w", err)
+	}
 	if err := migrateMailState(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("sqliteoffer: migrate mail state: %w", err)
@@ -435,6 +439,11 @@ func (s *Store) ApplyRetention(ctx context.Context, sourceID string, r offer.Ret
 		return 0, fmt.Errorf("sqliteoffer: retention begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if r.Holds() {
+		if err := hold(ctx, tx, sourceID, r, now); err != nil {
+			return 0, err
+		}
+	}
 	if purgeHistory {
 		// RetainFull keeps each offer's carry-in point (its newest row at or
 		// before the cutoff): a row goes only when a NEWER row at or before
