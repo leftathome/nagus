@@ -6,6 +6,21 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **eBay offers are deleted 6 hours after they were last seen, as documented**
+  (nagus-z6y). The purge was skipped, together with expiry, whenever a fetch was
+  incomplete -- which eBay's always is -- so eBay offers and their price history
+  accumulated. Retention now runs after incomplete fetches too, and for purge
+  sources after a FAILED fetch (their stale items go as well). Expiry still
+  requires a complete fetch. **The first poll after upgrading deletes every eBay
+  offer unseen for 6 hours, with its history; this cannot be undone.**
+- **Raw seller values are no longer stored on offers** (nagus-z6y):
+  `seller_feedback_pct`, `seller_feedback_score`, `seller_account_age_days` and
+  `seller_recent_sales` were written to `offers.aspects_json`, which SECURITY.md
+  rules out. The extractor still receives them in memory for its coarse tiers.
+  Existing rows lose them when re-polled or purged.
+
 ## [0.17.2] - 2026-11-14
 
 ### Security

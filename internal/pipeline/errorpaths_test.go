@@ -296,12 +296,11 @@ func TestErrpathApplyRetentionFailureLeavesCounterZero(t *testing.T) {
 	}
 }
 
-// A connector reporting an INCOMPLETE fetch must skip BOTH expiry and
-// retention entirely -- not call-then-discard the result, but never call
-// MarkExpired/ApplyRetention at all. This is the partial-fetch safety rule
-// (nagus verification habit #2/#3: pagination capped silently, expiry after a
-// partial fetch).
-func TestErrpathIncompleteFetchSkipsExpiryAndRetentionEntirely(t *testing.T) {
+// An INCOMPLETE fetch must never call MarkExpired: "not seen, so gone" needs
+// full coverage. Retention is about AGE, not absence, so it must still run
+// (nagus-z6y): eBay is one page of a larger result and is incomplete on every
+// poll, and its 6h purge never ran while the two were skipped together.
+func TestErrpathIncompleteFetchSkipsExpiryButAppliesRetention(t *testing.T) {
 	offers := newErrpathFailingOfferStore()
 	now := time.Unix(1_750_000_000, 0).UTC()
 	if err := offers.inner.Put(context.Background(), offer.Offer{
@@ -321,14 +320,83 @@ func TestErrpathIncompleteFetchSkipsExpiryAndRetentionEntirely(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Ingest: %v", err)
 	}
-	if res.OffersExpired != 0 || res.OffersPurged != 0 {
-		t.Fatalf("OffersExpired=%d OffersPurged=%d, want 0/0 after an incomplete fetch", res.OffersExpired, res.OffersPurged)
+	if res.OffersExpired != 0 || res.OffersPurged != 1 {
+		t.Fatalf("OffersExpired=%d OffersPurged=%d, want 0/1 after an incomplete fetch", res.OffersExpired, res.OffersPurged)
 	}
 	if offers.markExpiredCalled {
 		t.Error("MarkExpired must not be called at all after an incomplete fetch")
 	}
-	if offers.applyRetentionCall {
-		t.Error("ApplyRetention must not be called at all after an incomplete fetch")
+	if _, found, err := offers.inner.Get(context.Background(), offer.DeterministicID("shopify:big", "unseen")); err != nil || found {
+		t.Errorf("offer past the purge window: found=%v err=%v, want it deleted", found, err)
+	}
+}
+
+// A FAILED fetch does not extend a purge source's window: its offers and
+// items still go at their age limit (nagus-z6y). A retain-full source is left
+// alone.
+func TestErrpathFailedFetchStillPurgesPurgeSources(t *testing.T) {
+	now := time.Unix(1_750_000_000, 0).UTC()
+	for _, tc := range []struct {
+		policy offer.RetentionPolicy
+		found  bool
+	}{{offer.Purge, false}, {offer.RetainFull, true}} {
+		t.Run(string(tc.policy), func(t *testing.T) {
+			ctx := context.Background()
+			offers := offer.NewMemoryStore()
+			items := store.NewMemoryStore()
+			old := now.Add(-7 * time.Hour)
+			put := offer.Offer{ID: offer.DeterministicID("x", "old"), SourceID: "x", SourceKey: "old", PriceCents: 100, Currency: "USD", LastSeen: old, Status: offer.StatusActive}
+			if err := offers.Put(ctx, put); err != nil {
+				t.Fatal(err)
+			}
+			it, err := fakeExtractor{}.Extract(ctx, listing.Sanitized{SourceID: "x", SourceKey: "old", Title: "old 16TB", PriceCents: 100, Currency: "USD", Aspects: map[string]string{"capacity_tb": "16"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			it.SeenAt = old
+			if err := items.Put(ctx, it); err != nil {
+				t.Fatal(err)
+			}
+			ing := &Ingester{
+				Connector: failedConnector{}, Offers: offers, Store: items,
+				StaleAfter:     6 * time.Hour,
+				OfferRetention: offer.Retention{Policy: tc.policy, Window: 6 * time.Hour},
+				Now:            func() time.Time { return now },
+			}
+			if _, err := ing.Ingest(ctx); err == nil {
+				t.Fatal("Ingest must still report the fetch error")
+			}
+			if _, found, _ := offers.Get(ctx, put.ID); found != tc.found {
+				t.Errorf("offer found=%v, want %v", found, tc.found)
+			}
+			n, err := items.DeleteStale(ctx, "x", now.Add(-6*time.Hour))
+			if err != nil || (n == 1) != tc.found {
+				t.Errorf("stale items left=%d err=%v, want left=%v", n, err, tc.found)
+			}
+		})
+	}
+}
+
+type failedConnector struct{}
+
+func (failedConnector) SourceID() string { return "x" }
+func (failedConnector) Fetch(context.Context) ([]listing.Raw, error) {
+	return nil, errors.New("source down")
+}
+
+// SECURITY.md: raw seller values are never persisted. The extractor still gets
+// them, in memory, to derive its coarse tiers.
+func TestOfferFromRawDropsRawSellerValues(t *testing.T) {
+	r := listing.Raw{SourceID: "ebay:ebay", SourceKey: "1", Aspects: map[string]string{
+		"seller_feedback_score": "12345", "seller_feedback_pct": "99.7",
+		"seller_account_age_days": "900", "seller_recent_sales": "17", "condition": "Used",
+	}}
+	o := offerFromRaw(r, time.Unix(1, 0))
+	if len(o.Aspects) != 1 || o.Aspects["condition"] != "Used" {
+		t.Errorf("stored aspects = %v, want only condition", o.Aspects)
+	}
+	if len(r.Aspects) != 5 {
+		t.Errorf("the listing's own aspects were changed: %v", r.Aspects)
 	}
 }
 
