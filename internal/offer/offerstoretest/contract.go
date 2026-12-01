@@ -102,6 +102,7 @@ func Run(t *testing.T, newStore NewStore) {
 	runTiming(t, newStore)
 	// price history (nagus-0ta) -- see history.go.
 	runHistory(t, newStore)
+	runHeld(t, newStore)
 }
 
 // offer.Store documents that implementations MUST be safe for concurrent use,

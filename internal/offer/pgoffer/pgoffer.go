@@ -144,6 +144,10 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("pgoffer: mail state schema: %w", err)
 	}
+	if _, err := pool.Exec(ctx, heldSchema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("pgoffer: held listings schema: %w", err)
+	}
 	return &Store{pool: pool}, nil
 }
 
@@ -464,6 +468,11 @@ func (s *Store) applyRetention(ctx context.Context, sourceID string, r offer.Ret
 		return 0, fmt.Errorf("pgoffer: retention begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if r.Holds() {
+		if err := hold(ctx, tx, sourceID, r, now); err != nil {
+			return 0, err
+		}
+	}
 	n := 0
 	if r.Policy != offer.RetainFull {
 		cutoff := now.Add(-r.Window).UnixNano()

@@ -389,7 +389,7 @@ func (failedConnector) Fetch(context.Context) ([]listing.Raw, error) {
 func TestOfferFromRawDropsRawSellerValues(t *testing.T) {
 	r := listing.Raw{SourceID: "ebay:ebay", SourceKey: "1", Aspects: map[string]string{
 		"seller_feedback_score": "12345", "seller_feedback_pct": "99.7",
-		"seller_account_age_days": "900", "seller_recent_sales": "17", "condition": "Used",
+		"seller_account_age_days": "900", "seller_new_signal": "17", "condition": "Used",
 	}}
 	o := offerFromRaw(r, time.Unix(1, 0))
 	if len(o.Aspects) != 1 || o.Aspects["condition"] != "Used" {

@@ -399,6 +399,11 @@ type Retention struct {
 	// offer Window: a source whose terms bound content age bound its history
 	// too (see HistoryCutoff). Negative is invalid.
 	HistoryWindow time.Duration
+
+	// HoldFor, on a Purge source, makes the purge keep a Held row per listing
+	// (key, starting price, condition, dates) for up to this long. 0 holds
+	// nothing. Negative is invalid.
+	HoldFor time.Duration
 }
 
 // ErrUnsupportedPolicy is returned for a policy this build cannot honour.
@@ -413,6 +418,9 @@ var ErrUnsupportedPolicy = errors.New("offer: unsupported retention policy")
 func (r Retention) Validate() error {
 	if r.HistoryWindow < 0 {
 		return fmt.Errorf("offer: price history window must not be negative")
+	}
+	if r.HoldFor < 0 {
+		return fmt.Errorf("offer: hold time must not be negative")
 	}
 	switch r.Policy {
 	case RetainFull:

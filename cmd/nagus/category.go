@@ -397,6 +397,10 @@ func buildShopifyConnector(s SourceConfig, o categoryOpts) (listing.Connector, e
 	}), nil
 }
 
+// ebayHoldFor bounds how long an eBay listing with no stated end is held after
+// its offer is purged (offer.Held; operator decision 2026-11-30).
+const ebayHoldFor = 90 * 24 * time.Hour
+
 // retentionForSource is the per-SOURCE retention policy table. Retention is a
 // property of the source's terms, not of the category evaluating it (spec locked
 // decision #3), so it is decided here from the source's TYPE rather than inside a
@@ -429,7 +433,7 @@ func retentionForSource(s SourceConfig) (staleAfter time.Duration, ret offer.Ret
 	switch s.Type {
 	case "ebay":
 		return category.EbayContentMaxAge,
-			offer.Retention{Policy: offer.Purge, Window: category.EbayContentMaxAge},
+			offer.Retention{Policy: offer.Purge, Window: category.EbayContentMaxAge, HoldFor: ebayHoldFor},
 			expireAfter
 	default:
 		return 0, offer.Retention{Policy: offer.RetainFull}, expireAfter

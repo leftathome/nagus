@@ -142,13 +142,15 @@ func (i *Ingester) SourceID() string { return i.Connector.SourceID() }
 
 // Ingest fetches, sanitizes, extracts, and stores one batch, then purges this
 // source's stale items. A per-listing failure is recorded as a Skip and does not
-// abort the batch; only a connector Fetch error aborts.
+// abort the batch; only a connector Fetch error aborts (a purge source still
+// purges by age then).
 func (i *Ingester) Ingest(ctx context.Context) (IngestResult, error) {
 	raws, err := i.Connector.Fetch(ctx)
 	if err != nil {
 		// An outage does not extend a purge source's window: what it may no
 		// longer keep still goes at its age limit (nagus-z6y).
-		if i.OfferRetention.Policy == offer.Purge {
+		// (Not at shutdown: a cancelled context would only log failed deletes.)
+		if i.OfferRetention.Policy == offer.Purge && ctx.Err() == nil {
 			var res IngestResult
 			i.purgeStaleItems(ctx, &res)
 			i.applyOfferRetention(ctx, &res)
@@ -335,6 +337,8 @@ func (i *Ingester) keepOffers(ctx context.Context, res *IngestResult) {
 			res.OffersExpired = n
 		}
 	}
+	// Mail state deliberately still waits for a complete fetch: its purge also
+	// covers readings and daily usage shared across sources.
 	if ms, ok := i.Offers.(offer.MailState); ok && i.MailStateWindow > 0 {
 		if err := ms.PurgeMailState(ctx, src, now.Add(-i.MailStateWindow)); err != nil {
 			i.logf("ingest: purge mail state %s failed: %v", src, err)
@@ -357,6 +361,9 @@ func (i *Ingester) applyOfferRetention(ctx context.Context, res *IngestResult) {
 			i.logf("ingest: offer retention %s failed: %v", src, err)
 		} else {
 			res.OffersPurged = n
+			if n > 0 {
+				i.logf("ingest: purged %d %s offers past their retention window", n, src)
+			}
 		}
 	}
 }
@@ -377,21 +384,14 @@ func (i *Ingester) purgeStaleItems(ctx context.Context, res *IngestResult) {
 	}
 }
 
-// rawSellerAspects are raw seller values a connector hands the extractor, which
-// turns them into coarse tiers on the item. They are never persisted
-// (SECURITY.md): a fine-grained tuple of them is a quasi-identifier.
-var rawSellerAspects = []string{
-	"seller_feedback_pct", "seller_feedback_score",
-	"seller_account_age_days", "seller_recent_sales",
-}
-
-// storedAspects is aspects without rawSellerAspects. It copies: the extractor
-// still reads the listing's own map.
+// storedAspects is aspects without the raw seller values (every seller_* key) a
+// connector hands the extractor, which turns them into coarse tiers on the
+// item. They are never persisted (SECURITY.md): a fine-grained tuple of them is
+// a quasi-identifier. By prefix, so a new one is dropped too. It copies: the
+// extractor still reads the listing's own map.
 func storedAspects(aspects map[string]string) map[string]string {
 	out := maps.Clone(aspects)
-	for _, k := range rawSellerAspects {
-		delete(out, k)
-	}
+	maps.DeleteFunc(out, func(k, _ string) bool { return strings.HasPrefix(k, "seller_") })
 	return out
 }
 
