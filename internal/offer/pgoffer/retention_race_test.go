@@ -62,7 +62,7 @@ func TestRetentionDeletesHistoryCommittedWhileItWaited(t *testing.T) {
 	for {
 		var waiting bool
 		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%DELETE FROM offers WHERE%')`).Scan(&waiting); err != nil {
+WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM offers WHERE last_seen_ns%')`).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting {

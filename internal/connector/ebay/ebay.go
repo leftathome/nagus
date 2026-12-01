@@ -527,7 +527,8 @@ func auctionEnd(is itemSummary) time.Time {
 		return time.Time{}
 	}
 	t, err := time.Parse(time.RFC3339, is.ItemEndDate)
-	if err != nil {
+	// Stores keep nanoseconds in an int64, which ends in 2262.
+	if err != nil || t.Year() < 2000 || t.Year() > 2200 {
 		return time.Time{}
 	}
 	return t.UTC()

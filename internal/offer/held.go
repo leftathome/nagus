@@ -7,7 +7,8 @@ import (
 
 // Held is what nagus keeps of a listing after its offer is purged, so that the
 // listing can still be checked when it ends (nagus-z6y, nagus-dhh): its key and
-// how it started. No text, no link, no seller.
+// how it started. No text, no link, no seller (though
+// an item number is enough to find the listing while it exists).
 //
 // Table held_listings, one row per (source_id, source_key). Written only by
 // ApplyRetention, for a source whose Retention.HoldFor is set, in the same
@@ -33,6 +34,10 @@ type Held struct {
 // HeldEndedGrace is how long a listing is held after its stated end: long
 // enough to check its final state, then it is forgotten.
 const HeldEndedGrace = 24 * time.Hour
+
+// MaxHold is the longest HoldFor. Opening a store forgets rows held longer, so
+// those of a source that no longer runs go too.
+const MaxHold = 90 * 24 * time.Hour
 
 // HeldStore reads held listings. Every adapter of Store implements it.
 type HeldStore interface {

@@ -34,14 +34,19 @@ func hold(ctx context.Context, tx *sql.Tx, sourceID string, r offer.Retention, n
 	ended := r.HeldEndCutoff(now).UnixNano()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO held_listings (source_id, source_key, start_price_cents, currency, condition, first_seen_ns, last_seen_ns, ends_at_ns, held_at_ns, product_id)
 SELECT o.source_id, o.source_key,
-  COALESCE((SELECT h.price_cents FROM offer_price_history h WHERE h.offer_id = o.id ORDER BY h.observed_at_ns LIMIT 1), o.price_cents),
-  o.currency, o.condition, o.first_seen_ns, o.last_seen_ns, o.ends_at_ns, ?, o.product_id
-FROM offers o WHERE (? = '' OR o.source_id = ?) AND (o.ends_at_ns = 0 OR o.ends_at_ns >= ?)
+  COALESCE(h.price_cents, o.price_cents), COALESCE(h.currency, o.currency), o.condition, o.first_seen_ns, o.last_seen_ns, o.ends_at_ns, ?, o.product_id
+FROM offers o LEFT JOIN offer_price_history h ON h.offer_id = o.id
+  AND h.observed_at_ns = (SELECT min(f.observed_at_ns) FROM offer_price_history f WHERE f.offer_id = o.id)
+WHERE (? = '' OR o.source_id = ?)
 ON CONFLICT (source_id, source_key) DO UPDATE SET
   held_at_ns = CASE WHEN excluded.last_seen_ns > held_listings.last_seen_ns THEN excluded.held_at_ns ELSE held_listings.held_at_ns END,
   last_seen_ns = MAX(held_listings.last_seen_ns, excluded.last_seen_ns),
-  ends_at_ns = excluded.ends_at_ns,
-  product_id = CASE WHEN excluded.product_id <> '' THEN excluded.product_id ELSE held_listings.product_id END`, now.UnixNano(), sourceID, sourceID, ended); err != nil {
+  -- A poll that omits the end does not erase a known one.
+  ends_at_ns = CASE WHEN excluded.ends_at_ns <> 0 THEN excluded.ends_at_ns ELSE held_listings.ends_at_ns END,
+  -- 0 is unknown: the first KNOWN price, with its currency, replaces it.
+  currency = CASE WHEN held_listings.start_price_cents = 0 THEN excluded.currency ELSE held_listings.currency END,
+  start_price_cents = CASE WHEN held_listings.start_price_cents = 0 THEN excluded.start_price_cents ELSE held_listings.start_price_cents END,
+  product_id = CASE WHEN excluded.product_id <> '' THEN excluded.product_id ELSE held_listings.product_id END`, now.UnixNano(), sourceID, sourceID); err != nil {
 		return fmt.Errorf("sqliteoffer: hold listings: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM held_listings WHERE (? = '' OR source_id = ?)

@@ -153,10 +153,14 @@ items, offers and price history not re-seen within `EbayContentMaxAge` (6h): liv
 refreshed before the window closes. Non-eBay sources are not eBay Content and are
 not purged under this rule.
 
-What survives the purge is `held_listings` (operator decision, 2026-11-30): the
-item number, quark product id, first recorded price, condition and dates of a listing, with no
-text, link or seller, kept until 24 hours after its stated end or at most 90
-days. Delete pre-upgrade dumps once the release is verified: they still hold the
+What survives the purge is `held_listings` (operator decision, 2026-11-30), one
+row per listing from its first poll: source, item number, quark product id, first
+known price and its currency, condition and dates. No text, link or seller. A row
+is forgotten 24 hours after its stated end, or 90 days after the pass that last
+saw the listing newly polled (for rows migrated from before v0.17.3: 90 days
+after the upgrade), whichever is first. Forgetting runs with the source's own
+polls and at startup; after removing the source or rolling back for good, run
+`DELETE FROM held_listings`. Delete pre-upgrade dumps once the release is verified: they still hold the
 purged rows.
 
 ### Sandbox testing

@@ -30,20 +30,26 @@ CREATE TABLE IF NOT EXISTS held_listings (
 `
 
 // hold copies the source's listings into held_listings and forgets those whose
-// time is up. It must run before the purge, in its transaction. It locks no
-// offer row, so it does not change the lock order of applyRetention.
+// time is up. It must run before the purge, in its transaction, AFTER the purge
+// has locked the offers it will delete: a quark answer that commits while the
+// purge waits for that lock is then read here.
 func hold(ctx context.Context, tx pgx.Tx, sourceID string, r offer.Retention, now time.Time) error {
 	ended := r.HeldEndCutoff(now).UnixNano()
 	if _, err := tx.Exec(ctx, `INSERT INTO held_listings AS held (source_id, source_key, start_price_cents, currency, condition, first_seen_ns, last_seen_ns, ends_at_ns, held_at_ns, product_id)
 SELECT o.source_id, o.source_key,
-  COALESCE((SELECT h.price_cents FROM offer_price_history h WHERE h.offer_id = o.id ORDER BY h.observed_at_ns LIMIT 1), o.price_cents),
-  o.currency, o.condition, o.first_seen_ns, o.last_seen_ns, o.ends_at_ns, $2, o.product_id
-FROM offers o WHERE ($1 = '' OR o.source_id = $1) AND (o.ends_at_ns = 0 OR o.ends_at_ns >= $3)
+  COALESCE(h.price_cents, o.price_cents), COALESCE(h.currency, o.currency), o.condition, o.first_seen_ns, o.last_seen_ns, o.ends_at_ns, $2, o.product_id
+FROM offers o LEFT JOIN offer_price_history h ON h.offer_id = o.id
+  AND h.observed_at_ns = (SELECT min(f.observed_at_ns) FROM offer_price_history f WHERE f.offer_id = o.id)
+WHERE ($1 = '' OR o.source_id = $1)
 ON CONFLICT (source_id, source_key) DO UPDATE SET
   held_at_ns = CASE WHEN EXCLUDED.last_seen_ns > held.last_seen_ns THEN EXCLUDED.held_at_ns ELSE held.held_at_ns END,
   last_seen_ns = GREATEST(held.last_seen_ns, EXCLUDED.last_seen_ns),
-  ends_at_ns = EXCLUDED.ends_at_ns,
-  product_id = CASE WHEN EXCLUDED.product_id <> '' THEN EXCLUDED.product_id ELSE held.product_id END`, sourceID, now.UnixNano(), ended); err != nil {
+  -- A poll that omits the end does not erase a known one.
+  ends_at_ns = CASE WHEN EXCLUDED.ends_at_ns <> 0 THEN EXCLUDED.ends_at_ns ELSE held.ends_at_ns END,
+  -- 0 is unknown: the first KNOWN price, with its currency, replaces it.
+  currency = CASE WHEN held.start_price_cents = 0 THEN EXCLUDED.currency ELSE held.currency END,
+  start_price_cents = CASE WHEN held.start_price_cents = 0 THEN EXCLUDED.start_price_cents ELSE held.start_price_cents END,
+  product_id = CASE WHEN EXCLUDED.product_id <> '' THEN EXCLUDED.product_id ELSE held.product_id END`, sourceID, now.UnixNano()); err != nil {
 		return fmt.Errorf("pgoffer: hold listings: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM held_listings WHERE ($1 = '' OR source_id = $1)

@@ -419,8 +419,8 @@ func (r Retention) Validate() error {
 	if r.HistoryWindow < 0 {
 		return fmt.Errorf("offer: price history window must not be negative")
 	}
-	if r.HoldFor < 0 {
-		return fmt.Errorf("offer: hold time must not be negative")
+	if r.HoldFor < 0 || r.HoldFor > MaxHold || (r.Holds() && r.HoldFor <= r.Window) {
+		return fmt.Errorf("offer: hold time %v must be 0, or longer than the purge window and at most %v", r.HoldFor, MaxHold)
 	}
 	switch r.Policy {
 	case RetainFull:

@@ -49,6 +49,13 @@ implementing the deletion endpoint. The guarantees behind that attestation:
   `SourceURL` 404s) and the coarse tiers point at no live identity -- there is
   nothing about a specific user to erase, by construction.
 
+- **`held_listings` outlives the 6-hour purge** (operator decision, 2026-11-30):
+  item number, product id, starting price, condition and dates, with no seller,
+  text or link column, to check a listing once when it ends. An item number is an
+  indirect handle to a listing, and so to its seller while eBay resolves it, so
+  rows are forgotten 24 hours after the stated end or after at most 90 days
+  without being seen.
+
 Enforcement: `internal/extract/hdd` (bucketing) and `internal/connector/ebay`
 (no-username decode) carry tests, including `TestExtract_NeverStoresSellerIdentity`
 and `TestFetch_SellerAspects_NoUsername`, that fail if a username or raw seller
