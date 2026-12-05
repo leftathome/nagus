@@ -38,15 +38,63 @@ func (k MatchKeys) Replaces(old MatchKeys) bool {
 }
 
 // KeysFor returns the keys of an offer: from its hint when glovebox vetted it
-// and the hint yields any, else from its title, unvetted.
+// and the hint yields any, else from its title, unvetted. A declared part
+// number and GTIN are held whole, as quark keys them (product.Hint.Refs);
+// the hint's model and text are tokenized like a title.
 func KeysFor(title string, h ProductHint) MatchKeys {
 	if h.Vetted {
-		hint := strings.Join([]string{h.MPN, h.GTIN, h.Model, h.Text}, " ")
-		if k := KeysFromText(hint, true); !k.Empty() {
+		k := KeysFromText(h.Model+" "+h.Text, true)
+		var declared []string
+		if mpn, ok := declaredMPN(h.MPN); ok {
+			declared = append(declared, mpn)
+		}
+		if g := strings.TrimSpace(h.GTIN); digitsOnly(g) && validGTINShape(g) {
+			declared = append(declared, strings.Repeat("0", 14-len(g))+g)
+		}
+		k.Codes = mergeCodes(declared, k.Codes)
+		if !k.Empty() {
 			return k
 		}
 	}
 	return KeysFromText(title, false)
+}
+
+// declaredMPN is quark's part-number key (trimmed, upper-cased, holding a
+// letter or digit), or false when it is not one or cannot be held: codes are
+// stored space-separated, so one with a space is left to the tokenizer.
+func declaredMPN(mpn string) (string, bool) {
+	k := strings.ToUpper(strings.TrimSpace(mpn))
+	if k == "" || len(k) > 64 || strings.ContainsAny(k, " \t") || !strings.ContainsAny(k, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") {
+		return "", false
+	}
+	for _, r := range k {
+		if r > 0x7E || r < 0x21 {
+			return "", false
+		}
+	}
+	return k, true
+}
+
+// mergeCodes puts the declared codes first, then the read ones, once each,
+// at most MaxMatchCodes.
+func mergeCodes(declared, read []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, c := range append(declared, read...) {
+		if !seen[c] && len(out) < MaxMatchCodes {
+			seen[c] = true
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func validGTINShape(g string) bool {
+	switch len(g) {
+	case 8, 12, 13, 14:
+		return validGTIN(g)
+	}
+	return false
 }
 
 // KeysFromText reads codes and capacity from untrusted text. Tokenizing
@@ -82,21 +130,22 @@ func KeysFromText(text string, vetted bool) MatchKeys {
 }
 
 // codeOf returns the key a token is held as: a valid GTIN left-padded to 14
-// digits (quark's NormalizeGTIN), or a part-number-shaped token as is.
+// digits (quark's NormalizeGTIN), or a part-number-shaped token (a letter AND
+// a digit, quark's partNumberShaped) as is. "2024-11-30" is neither.
 func codeOf(tok string) (string, bool) {
 	if digitsOnly(tok) {
-		switch len(tok) {
-		case 8, 12, 13, 14:
-			if validGTIN(tok) {
-				return strings.Repeat("0", 14-len(tok)) + tok, true
-			}
+		if validGTINShape(tok) {
+			return strings.Repeat("0", 14-len(tok)) + tok, true
 		}
 		return "", false
 	}
-	return tok, strings.ContainsAny(tok, "0123456789")
+	return tok, strings.ContainsAny(tok, "0123456789") && strings.ContainsAny(tok, "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 }
 
 func digitsOnly(s string) bool {
+	if s == "" {
+		return false
+	}
 	for _, r := range s {
 		if r < '0' || r > '9' {
 			return false
@@ -116,7 +165,7 @@ func validGTIN(g string) bool {
 }
 
 // measurement matches tokens that are a quantity and a unit, not a part.
-var measurement = regexp.MustCompile(`^\d+(\.\d+)?(TB|GB|MB|KB|RPM|IN|INCH|MM|CM|GBPS|MBPS|HRS?|PCS|PACK|LOT|X)$`)
+var measurement = regexp.MustCompile(`^\d+(\.\d+)?-?(TB|GB|MB|KB|RPM|IN|INCH|MM|CM|GBPS|MBPS|HRS?|PCS|PACK|LOT|X)$`)
 
 // capacityRe is the hdd extractor's capacity pattern (internal/extract/hdd):
 // TB or GB in one case, so a "6Gb/s" link speed is not read as a capacity.

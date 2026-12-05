@@ -24,7 +24,10 @@ func TestKeysFromText(t *testing.T) {
 		{"invalid GTIN dropped", "UPC 718037855579 drive", nil, ""},
 		{"digits not a GTIN dropped", "item 1234567 drive", nil, ""},
 		{"measurements dropped", "12.0TB 7200RPM 3.5INCH 256MB", nil, "12"},
-		{"invisible stripped", "ST16000​NM001G", []string{"ST16000NM001G"}, ""},
+		{"hyphenated measurement dropped", "3.5-INCH 2.5-in", nil, ""},
+		{"zero-width space separates", "ST16000\u200bNM001G", []string{"ST16000", "NM001G"}, ""},
+		{"zero-width joiner removed", "ST16000\u200dNM001G", []string{"ST16000NM001G"}, ""},
+		{"no letter is no code", "listed 2024-11-30 range 5400-7200", nil, ""},
 		{"edge punctuation", "(ST16000NM001G).", []string{"ST16000NM001G"}, ""},
 		{"no text", "", nil, ""},
 	} {
@@ -58,6 +61,14 @@ func TestKeysFor(t *testing.T) {
 	}
 	if k := KeysFor(title, ProductHint{MPN: "ST18000NM000J"}); k.Vetted || k.Codes[0] != "ST16000NM001G" {
 		t.Errorf("unvetted hint is not used: %+v", k)
+	}
+	declared := ProductHint{MPN: " mz-77e500b/am ", GTIN: "718037855578", Text: "Samsung MZ-77E500B 500GB", Vetted: true}
+	want := []string{"MZ-77E500B/AM", "00718037855578", "MZ-77E500B"}
+	if k := KeysFor(title, declared); !k.Vetted || !reflect.DeepEqual(k.Codes, want) || k.CapacityTB != "0.5" {
+		t.Errorf("declared mpn and gtin: %+v, want codes %v held whole, first", k, want)
+	}
+	if k := KeysFor(title, ProductHint{MPN: "WD 40", Vetted: true}); k.Vetted {
+		t.Errorf("an mpn with a space is not held whole: %+v", k)
 	}
 }
 

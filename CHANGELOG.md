@@ -14,9 +14,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   transaction, so that a listing can be checked when it ends (nagus-dhh). No
   text, link or seller. Forgotten 24 hours after a stated end, or 90 days after
   it was last newly seen. Nothing reads it yet.
-- **Held listings keep potential match keys** (nagus-z6y): up to 8
-  part-number-shaped codes (tokenized exactly as quark's free-text rule, so a
-  code is the key quark would look up) and the one capacity the text states,
+- **Held listings keep potential match keys** (nagus-z6y): up to 8 codes and
+  the one capacity the text states. A declared part number or GTIN is held
+  whole, as quark keys it; free text is tokenized by quark's free-text rule (a
+  letter and a digit, or a valid GTIN), minus measurements like `7200RPM`, so
+  a code is a key quark would look up,
   so a listing can be matched to a product after its title is purged. Taken
   from the glovebox-vetted hint when it yields any, else from the stored title
   and marked unvetted; unvetted keys must pass glovebox before quark or an
