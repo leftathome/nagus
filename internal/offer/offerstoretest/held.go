@@ -16,7 +16,43 @@ func runHeld(t *testing.T, newStore NewStore) {
 	t.Run("HeldForgotten", func(t *testing.T) { heldForgotten(t, newStore(t)) })
 	t.Run("HeldRenewed", func(t *testing.T) { heldRenewed(t, newStore(t)) })
 	t.Run("HeldProduct", func(t *testing.T) { heldProduct(t, newStore(t)) })
+	t.Run("HeldUnknownPriceFilledLater", func(t *testing.T) { heldUnknownPrice(t, newStore(t)) })
+	t.Run("HeldPriceAndCurrencyTogether", func(t *testing.T) { heldCurrency(t, newStore(t)) })
+	t.Run("HeldEndChanges", func(t *testing.T) { heldEndChanges(t, newStore(t)) })
 	t.Run("HeldOnlyWhenAsked", func(t *testing.T) { heldOnlyWhenAsked(t, newStore(t)) })
+	t.Run("HeldMatchKeys", func(t *testing.T) { heldMatchKeys(t, newStore(t)) })
+}
+
+// A held listing keeps the codes and capacity its text stated, so it can be
+// matched after the title is purged. Vetted keys beat unvetted ones; a poll
+// whose text states nothing erases nothing.
+func heldMatchKeys(t *testing.T, s offer.Store) {
+	at := T0
+	poll := func(title string, h offer.ProductHint) offer.MatchKeys {
+		t.Helper()
+		at = at.Add(time.Hour)
+		o := Offer("ebay:ebay", "k", 100, at)
+		o.Title, o.ProductHint = title, h
+		put(t, s, o)
+		retain(t, s, hold6h(), at)
+		return heldRows(t, s)["k"].Keys
+	}
+	want := func(step string, got offer.MatchKeys, code, tb string, vetted bool) {
+		t.Helper()
+		if len(got.Codes) != 1 || got.Codes[0] != code || got.CapacityTB != tb || got.Vetted != vetted {
+			t.Errorf("%s: keys = %+v, want [%s] %q vetted=%v", step, got, code, tb, vetted)
+		}
+	}
+	want("title", poll("Seagate ST16000NM001G 16TB", offer.ProductHint{}), "ST16000NM001G", "16", false)
+	want("title changed", poll("Seagate ST18000NM000J 18TB", offer.ProductHint{}), "ST18000NM000J", "18", false)
+	vetted := offer.ProductHint{Text: "Seagate ST18000NM000J 18TB", Vetted: true}
+	want("vetted hint", poll("Seagate ST18000NM000J 18TB", vetted), "ST18000NM000J", "18", true)
+	want("unvetted after vetted", poll("Seagate ST20000NM007D 20TB", offer.ProductHint{}), "ST18000NM000J", "18", true)
+	want("nothing stated", poll("A drive", offer.ProductHint{}), "ST18000NM000J", "18", true)
+	if n := retain(t, s, hold6h(), at.Add(7*time.Hour)); n != 1 {
+		t.Fatalf("purged %d, want 1", n)
+	}
+	want("after the purge", heldRows(t, s)["k"].Keys, "ST18000NM000J", "18", true)
 }
 
 func retain(t *testing.T, s offer.Store, r offer.Retention, now time.Time) int {
@@ -180,5 +216,58 @@ func heldProduct(t *testing.T, s offer.Store) {
 	}
 	if got := heldRows(t, s)["k"].ProductID; got != "p2" {
 		t.Errorf("after the purge: product = %q, want p2", got)
+	}
+}
+
+// Price 0 is unknown: the first RECORDED price is the first known one.
+func heldUnknownPrice(t *testing.T, s offer.Store) {
+	o := Offer("ebay:ebay", "k", 0, T0)
+	o.Currency = ""
+	put(t, s, o)
+	retain(t, s, hold6h(), T0)
+	put(t, s, Offer("ebay:ebay", "k", 900, T0.Add(time.Hour)))
+	retain(t, s, hold6h(), T0.Add(time.Hour))
+	if h := heldRows(t, s)["k"]; h.StartPriceCents != 900 || h.Currency != "USD" {
+		t.Errorf("held %d %q, want 900 USD", h.StartPriceCents, h.Currency)
+	}
+}
+
+// The start price carries the currency it was observed in.
+func heldCurrency(t *testing.T, s offer.Store) {
+	put(t, s, Offer("ebay:ebay", "k", 1000, T0))
+	next := Offer("ebay:ebay", "k", 800, T0.Add(time.Hour))
+	next.Currency = "CAD"
+	put(t, s, next)
+	retain(t, s, hold6h(), T0.Add(time.Hour))
+	if h := heldRows(t, s)["k"]; h.StartPriceCents != 1000 || h.Currency != "USD" {
+		t.Errorf("held %d %q, want 1000 USD", h.StartPriceCents, h.Currency)
+	}
+}
+
+// A poll that omits the end does not erase a known one; a moved end is taken;
+// an end newly stated as long past forgets the listing.
+func heldEndChanges(t *testing.T, s offer.Store) {
+	at, step := T0, time.Hour
+	poll := func(end time.Time) {
+		t.Helper()
+		at = at.Add(step)
+		o := Offer("ebay:ebay", "k", 100, at)
+		o.EndsAt = end
+		put(t, s, o)
+		retain(t, s, hold6h(), at)
+	}
+	end := T0.Add(100 * time.Hour)
+	poll(end)
+	poll(time.Time{})
+	if h := heldRows(t, s)["k"]; !h.EndsAt.Equal(end) {
+		t.Errorf("end = %v after a poll without one, want %v kept", h.EndsAt, end)
+	}
+	poll(end.Add(time.Hour))
+	if h := heldRows(t, s)["k"]; !h.EndsAt.Equal(end.Add(time.Hour)) {
+		t.Errorf("end = %v, want the moved one", h.EndsAt)
+	}
+	poll(T0.Add(-48 * time.Hour))
+	if rows := heldRows(t, s); len(rows) != 0 {
+		t.Errorf("held %v, want it forgotten: it ended two days ago", rows)
 	}
 }

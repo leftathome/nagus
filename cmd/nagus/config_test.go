@@ -143,6 +143,10 @@ func TestRetentionIsPerSourceNotPerCategory(t *testing.T) {
 	if eStale != category.EbayContentMaxAge {
 		t.Errorf("ebay StaleAfter = %v, want the 6h content window", eStale)
 	}
+	// Without this the first poll would purge and hold nothing, irreversibly.
+	if !eRet.Holds() || eRet.HoldFor != 90*24*time.Hour || sHoldsFor(shop) {
+		t.Errorf("ebay must hold for 90 days and a storefront not at all: ebay=%+v", eRet)
+	}
 	if eRet.Policy != offer.Purge || eRet.Window != category.EbayContentMaxAge {
 		t.Errorf("ebay offer retention = %+v, want purge on the 6h window", eRet)
 	}
@@ -226,5 +230,24 @@ func TestOfferOnlySourceRequiresTheOfferLayer(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "offer layer") {
 		t.Errorf("err = %v, want it to name the missing offer layer", err)
+	}
+}
+
+func sHoldsFor(s SourceConfig) bool {
+	_, r, _ := retentionForSource(s)
+	return r.Holds()
+}
+
+// The hold must reach the ingester that runs, in every eBay shape.
+func TestEbayIngesterHoldsListings(t *testing.T) {
+	for _, cat := range []string{"hdd", ""} {
+		s := SourceConfig{Name: "ebay", Category: cat, Type: "ebay", Query: "x", IntervalMinutes: 30}
+		ing, err := buildIngester(s, CategoryConfig{}, store.NewMemoryStore(), categoryOpts{offers: offer.NewMemoryStore(), ebayClientID: "id", ebaySecret: "secret"})
+		if err != nil {
+			t.Fatalf("category %q: %v", cat, err)
+		}
+		if r := ing.OfferRetention; !r.Holds() || r.HoldFor != 90*24*time.Hour || r.Window != category.EbayContentMaxAge {
+			t.Errorf("category %q: retention = %+v, want purge at 6h holding 90 days", cat, r)
+		}
 	}
 }

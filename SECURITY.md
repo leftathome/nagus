@@ -49,6 +49,19 @@ implementing the deletion endpoint. The guarantees behind that attestation:
   `SourceURL` 404s) and the coarse tiers point at no live identity -- there is
   nothing about a specific user to erase, by construction.
 
+- **`held_listings` outlives the 6-hour purge** (operator decision, 2026-11-30):
+  item number, product id, starting price, condition and dates, with no seller,
+  text or link column, to check a listing once when it ends. It also keeps up
+  to 8 codes and a capacity, so the listing can be matched later. Every code
+  is a token of letters, digits and `. _ / -` holding a letter and a digit, or
+  a valid GTIN: a declared part number (whole), a declared GTIN, or a token of
+  the hint text or the title. Never free text, never a link or address.
+  `match_vetted = false` unless glovebox passed the text they came from;
+  unvetted codes are vetted before any agent or quark reads them. An item number is an
+  indirect handle to a listing, and so to its seller while eBay resolves it, so
+  rows are forgotten 24 hours after the stated end or after at most 90 days
+  without being seen.
+
 Enforcement: `internal/extract/hdd` (bucketing) and `internal/connector/ebay`
 (no-username decode) carry tests, including `TestExtract_NeverStoresSellerIdentity`
 and `TestFetch_SellerAspects_NoUsername`, that fail if a username or raw seller

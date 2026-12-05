@@ -15,26 +15,31 @@ func (m *MemoryStore) hold(sourceID string, r Retention, now time.Time) {
 	}
 	ended := r.HeldEndCutoff(now)
 	for id, o := range m.offers {
-		if (sourceID != "" && o.SourceID != sourceID) || (!o.EndsAt.IsZero() && o.EndsAt.Before(ended)) {
+		if sourceID != "" && o.SourceID != sourceID {
 			continue
 		}
 		key := [2]string{o.SourceID, o.SourceKey}
 		h, ok := m.held[key]
 		if !ok {
-			h = Held{
-				SourceID: o.SourceID, SourceKey: o.SourceKey, StartPriceCents: o.PriceCents,
-				Currency: o.Currency, Condition: o.Condition, FirstSeen: o.FirstSeen,
-			}
+			h = Held{SourceID: o.SourceID, SourceKey: o.SourceKey, Condition: o.Condition, FirstSeen: o.FirstSeen}
+		}
+		if h.StartPriceCents == 0 {
+			h.StartPriceCents, h.Currency = o.PriceCents, o.Currency
 			if hist := m.history[id]; len(hist) > 0 {
-				h.StartPriceCents = hist[0].PriceCents
+				h.StartPriceCents, h.Currency = hist[0].PriceCents, hist[0].Currency
 			}
 		}
 		if !ok || o.LastSeen.After(h.LastSeen) {
 			h.HeldAt, h.LastSeen = now, o.LastSeen
 		}
-		h.EndsAt = o.EndsAt
+		if !o.EndsAt.IsZero() {
+			h.EndsAt = o.EndsAt
+		}
 		if o.Resolution.ProductID != "" {
 			h.ProductID = o.Resolution.ProductID
+		}
+		if k := KeysFor(o.Title, o.ProductHint); k.Replaces(h.Keys) {
+			h.Keys = k
 		}
 		m.held[key] = h
 	}

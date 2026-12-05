@@ -148,6 +148,11 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("pgoffer: held listings schema: %w", err)
 	}
+	if _, err := pool.Exec(ctx, `DELETE FROM held_listings WHERE held_at_ns < $1 OR (ends_at_ns > 0 AND ends_at_ns < $2)`,
+		time.Now().Add(-offer.MaxHold).UnixNano(), time.Now().Add(-offer.HeldEndedGrace).UnixNano()); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("pgoffer: forget held listings: %w", err)
+	}
 	return &Store{pool: pool}, nil
 }
 
@@ -451,8 +456,9 @@ func (s *Store) ApplyRetention(ctx context.Context, sourceID string, r offer.Ret
 // (SELECT ... FOR UPDATE on the offer, then the history insert). Deleting the
 // history first and the offers second was the opposite order, and a Put of a
 // purged offer running alongside deadlocked (40P01). So the purged offers are
-// deleted FIRST, then -- in a SEPARATE statement -- every history row of
-// those offers, whatever its observed_at; the window purge of the surviving
+// locked FIRST (SELECT id ... FOR UPDATE), then held (held_listings, when the
+// policy holds), then deleted by id, then -- in a SEPARATE statement -- every
+// history row of those offers, whatever its observed_at; the window purge of the surviving
 // offers' history comes after and takes no offer lock.
 //
 // Why two statements and not one data-modifying CTE: a statement runs on ONE
@@ -468,15 +474,12 @@ func (s *Store) applyRetention(ctx context.Context, sourceID string, r offer.Ret
 		return 0, fmt.Errorf("pgoffer: retention begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if r.Holds() {
-		if err := hold(ctx, tx, sourceID, r, now); err != nil {
-			return 0, err
-		}
-	}
 	n := 0
 	if r.Policy != offer.RetainFull {
 		cutoff := now.Add(-r.Window).UnixNano()
-		rows, err := tx.Query(ctx, `DELETE FROM offers WHERE last_seen_ns < $1 AND ($2 = '' OR source_id = $2) RETURNING id`, cutoff, sourceID)
+		// Lock, hold, then delete exactly what was locked: nothing can change
+		// or join the purge between the hold and the delete.
+		rows, err := tx.Query(ctx, `SELECT id FROM offers WHERE last_seen_ns < $1 AND ($2 = '' OR source_id = $2) FOR UPDATE`, cutoff, sourceID)
 		if err != nil {
 			return 0, fmt.Errorf("pgoffer: apply retention: %w", err)
 		}
@@ -485,7 +488,15 @@ func (s *Store) applyRetention(ctx context.Context, sourceID string, r offer.Ret
 			return 0, fmt.Errorf("pgoffer: apply retention: %w", err)
 		}
 		n = len(gone)
+		if r.Holds() {
+			if err := hold(ctx, tx, sourceID, r, now); err != nil {
+				return 0, err
+			}
+		}
 		if n > 0 {
+			if _, err := tx.Exec(ctx, `DELETE FROM offers WHERE id = ANY($1)`, gone); err != nil {
+				return 0, fmt.Errorf("pgoffer: apply retention: %w", err)
+			}
 			if _, err := tx.Exec(ctx, `DELETE FROM offer_price_history WHERE offer_id = ANY($1)`, gone); err != nil {
 				return 0, fmt.Errorf("pgoffer: purge offer history: %w", err)
 			}
