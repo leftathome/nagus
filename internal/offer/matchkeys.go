@@ -1,0 +1,148 @@
+package offer
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/leftathome/nagus/internal/textclean"
+)
+
+// MatchKeys are what a held listing keeps so that it can be matched to a
+// product AFTER its offer, and so its title, is purged (nagus-z6y): the
+// part-number-shaped codes and the capacity its text stated. They are
+// potential keys, not a match: nothing counts as matched until quark resolves
+// one of them to a product (and a listing whose codes lead to two products
+// stays unmatched, as quark's own text rule says).
+//
+// Codes are UNTRUSTED source text, reduced to tokens. Vetted reports that they
+// come from a hint glovebox passed; unvetted codes come from the stored title
+// and must go through glovebox before quark or an agent sees them.
+type MatchKeys struct {
+	Codes      []string // at most MaxMatchCodes, in order of appearance
+	CapacityTB string   // "" = none, or more than one distinct capacity
+	Vetted     bool
+}
+
+// MaxMatchCodes bounds the codes one listing keeps.
+const MaxMatchCodes = 8
+
+// Empty reports whether there is nothing to match on.
+func (k MatchKeys) Empty() bool { return len(k.Codes) == 0 && k.CapacityTB == "" }
+
+// Replaces reports whether k should replace keys already held: a listing
+// that says nothing never erases what it said before, and an unvetted reading
+// never replaces a vetted one.
+func (k MatchKeys) Replaces(old MatchKeys) bool {
+	return !k.Empty() && (k.Vetted || !old.Vetted)
+}
+
+// KeysFor returns the keys of an offer: from its hint when glovebox vetted it
+// and the hint yields any, else from its title, unvetted.
+func KeysFor(title string, h ProductHint) MatchKeys {
+	if h.Vetted {
+		hint := strings.Join([]string{h.MPN, h.GTIN, h.Model, h.Text}, " ")
+		if k := KeysFromText(hint, true); !k.Empty() {
+			return k
+		}
+	}
+	return KeysFromText(title, false)
+}
+
+// KeysFromText reads codes and capacity from untrusted text. Tokenizing
+// mirrors quark's free-text rule (QUARK-02, product.TextRefs) so a held code is
+// exactly the key quark would look up: upper-cased runs of letters, digits,
+// '-' and '.', edge punctuation trimmed, 5 to 64 long, holding a letter and a
+// digit; or a GTIN-shaped digit run with a valid check digit. Measurements
+// ("7200RPM", "3.5IN") are dropped so they do not use up the slots.
+func KeysFromText(text string, vetted bool) MatchKeys {
+	text = textclean.StripInvisible(text)
+	k := MatchKeys{Vetted: vetted, CapacityTB: capacityTB(text)}
+	seen := map[string]bool{}
+	fields := strings.FieldsFunc(strings.ToUpper(text), func(r rune) bool {
+		return r != '-' && r != '.' && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
+	})
+	for _, f := range fields {
+		if len(k.Codes) == MaxMatchCodes {
+			break
+		}
+		f = strings.Trim(f, ".-")
+		if len(f) < 5 || len(f) > 64 || seen[f] || measurement.MatchString(f) {
+			continue
+		}
+		if code, ok := codeOf(f); ok {
+			seen[f] = true
+			k.Codes = append(k.Codes, code)
+		}
+	}
+	if len(k.Codes) == 0 {
+		k.Codes = nil
+	}
+	return k
+}
+
+// codeOf returns the key a token is held as: a valid GTIN left-padded to 14
+// digits (quark's NormalizeGTIN), or a part-number-shaped token as is.
+func codeOf(tok string) (string, bool) {
+	if digitsOnly(tok) {
+		switch len(tok) {
+		case 8, 12, 13, 14:
+			if validGTIN(tok) {
+				return strings.Repeat("0", 14-len(tok)) + tok, true
+			}
+		}
+		return "", false
+	}
+	return tok, strings.ContainsAny(tok, "0123456789")
+}
+
+func digitsOnly(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// validGTIN checks the GS1 check digit of an all-digit string.
+func validGTIN(g string) bool {
+	sum, weight := 0, 3
+	for i := len(g) - 2; i >= 0; i-- {
+		sum += int(g[i]-'0') * weight
+		weight = 4 - weight
+	}
+	return int(g[len(g)-1]-'0') == (10-sum%10)%10
+}
+
+// measurement matches tokens that are a quantity and a unit, not a part.
+var measurement = regexp.MustCompile(`^\d+(\.\d+)?(TB|GB|MB|KB|RPM|IN|INCH|MM|CM|GBPS|MBPS|HRS?|PCS|PACK|LOT|X)$`)
+
+// capacityRe is the hdd extractor's capacity pattern (internal/extract/hdd):
+// TB or GB in one case, so a "6Gb/s" link speed is not read as a capacity.
+var capacityRe = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(TB|tb|GB|gb)\b`)
+
+// capacityTB returns the one capacity text states, in TB ("16", "0.5"), or ""
+// when it states none or several ("lot of 4TB and 8TB" is not one product).
+// GB values under 100 are skipped: they are caches and RAM, not drives.
+func capacityTB(text string) string {
+	found := ""
+	for _, m := range capacityRe.FindAllStringSubmatch(text, -1) {
+		v, err := strconv.ParseFloat(m[1], 64)
+		if err != nil || v <= 0 {
+			continue
+		}
+		if strings.EqualFold(m[2], "GB") {
+			if v < 100 {
+				continue
+			}
+			v /= 1000
+		}
+		tb := strconv.FormatFloat(v, 'f', -1, 64)
+		if found != "" && found != tb {
+			return ""
+		}
+		found = tb
+	}
+	return found
+}

@@ -155,7 +155,10 @@ not purged under this rule.
 
 What survives the purge is `held_listings` (operator decision, 2026-11-30), one
 row per listing from its first poll: source, item number, quark product id, first
-known price and its currency, condition and dates. No text, link or seller. A row
+known price and its currency, condition and dates, plus potential match keys:
+up to 8 part-number codes and a capacity read from the listing's text, with
+`match_vetted` false when that text had not passed glovebox (pass such codes
+through glovebox before quark or an agent reads them). No text, link or seller. A row
 is forgotten 24 hours after its stated end, or 90 days after the pass that last
 saw the listing newly polled (for rows migrated from before v0.17.3: 90 days
 after the upgrade), whichever is first. Forgetting runs with the source's own

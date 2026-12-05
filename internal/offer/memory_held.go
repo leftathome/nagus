@@ -38,6 +38,9 @@ func (m *MemoryStore) hold(sourceID string, r Retention, now time.Time) {
 		if o.Resolution.ProductID != "" {
 			h.ProductID = o.Resolution.ProductID
 		}
+		if k := KeysFor(o.Title, o.ProductHint); k.Replaces(h.Keys) {
+			h.Keys = k
+		}
 		m.held[key] = h
 	}
 	for k, h := range m.held {

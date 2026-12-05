@@ -87,7 +87,7 @@ func TestHeldColumns(t *testing.T) {
 	if err := s.pool.QueryRow(ctx, `SELECT string_agg(column_name, ' ' ORDER BY column_name) FROM information_schema.columns WHERE table_name = 'held_listings' AND table_schema = 'public'`).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
-	if want := "condition currency ends_at_ns first_seen_ns held_at_ns last_seen_ns product_id source_id source_key start_price_cents"; got != want {
+	if want := "capacity_tb condition currency ends_at_ns first_seen_ns held_at_ns last_seen_ns match_codes match_vetted product_id source_id source_key start_price_cents"; got != want {
 		t.Errorf("columns = %q, want %q", got, want)
 	}
 }

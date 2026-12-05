@@ -51,7 +51,12 @@ implementing the deletion endpoint. The guarantees behind that attestation:
 
 - **`held_listings` outlives the 6-hour purge** (operator decision, 2026-11-30):
   item number, product id, starting price, condition and dates, with no seller,
-  text or link column, to check a listing once when it ends. An item number is an
+  text or link column, to check a listing once when it ends. It also keeps up
+  to 8 part-number-shaped tokens and a capacity read from the title, so the
+  listing can be matched later: tokens only (a letter and a digit, or a valid
+  GTIN), never free text, flagged `match_vetted = false` unless glovebox passed
+  the text they came from; unvetted tokens are vetted before any agent or quark
+  reads them. An item number is an
   indirect handle to a listing, and so to its seller while eBay resolves it, so
   rows are forgotten 24 hours after the stated end or after at most 90 days
   without being seen.

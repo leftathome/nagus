@@ -188,6 +188,10 @@ func New(dsn string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("sqliteoffer: held listings schema: %w", err)
 	}
+	if err := migrateHeld(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("sqliteoffer: migrate held listings: %w", err)
+	}
 	if _, err := db.Exec(`DELETE FROM held_listings WHERE held_at_ns < ? OR (ends_at_ns > 0 AND ends_at_ns < ?)`,
 		time.Now().Add(-offer.MaxHold).UnixNano(), time.Now().Add(-offer.HeldEndedGrace).UnixNano()); err != nil {
 		db.Close()

@@ -7,8 +7,9 @@ import (
 
 // Held is what nagus keeps of a listing after its offer is purged, so that the
 // listing can still be checked when it ends (nagus-z6y, nagus-dhh): its key and
-// how it started. No text, no link, no seller (though
-// an item number is enough to find the listing while it exists).
+// how it started, and the codes and capacity its text stated. No text, no
+// link, no seller (though an item number is enough to find the listing while
+// it exists).
 //
 // Table held_listings, one row per (source_id, source_key). Written only by
 // ApplyRetention, for a source whose Retention.HoldFor is set, in the same
@@ -28,7 +29,11 @@ type Held struct {
 	// never did. A listing that later loses its match keeps it: without it the
 	// sale could not be attributed, and the text to match again is gone.
 	ProductID string
-	HeldAt    time.Time // when the hold was made or last renewed
+	// Keys are the listing's potential match keys (part-number codes and
+	// capacity), so it can be matched after its title is purged. Replaced
+	// only by keys that are vetted or replace unvetted ones (MatchKeys.Replaces).
+	Keys   MatchKeys
+	HeldAt time.Time // when the hold was made or last renewed
 }
 
 // HeldEndedGrace is how long a listing is held after its stated end: long

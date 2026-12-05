@@ -20,6 +20,39 @@ func runHeld(t *testing.T, newStore NewStore) {
 	t.Run("HeldPriceAndCurrencyTogether", func(t *testing.T) { heldCurrency(t, newStore(t)) })
 	t.Run("HeldEndChanges", func(t *testing.T) { heldEndChanges(t, newStore(t)) })
 	t.Run("HeldOnlyWhenAsked", func(t *testing.T) { heldOnlyWhenAsked(t, newStore(t)) })
+	t.Run("HeldMatchKeys", func(t *testing.T) { heldMatchKeys(t, newStore(t)) })
+}
+
+// A held listing keeps the codes and capacity its text stated, so it can be
+// matched after the title is purged. Vetted keys beat unvetted ones; a poll
+// whose text states nothing erases nothing.
+func heldMatchKeys(t *testing.T, s offer.Store) {
+	at := T0
+	poll := func(title string, h offer.ProductHint) offer.MatchKeys {
+		t.Helper()
+		at = at.Add(time.Hour)
+		o := Offer("ebay:ebay", "k", 100, at)
+		o.Title, o.ProductHint = title, h
+		put(t, s, o)
+		retain(t, s, hold6h(), at)
+		return heldRows(t, s)["k"].Keys
+	}
+	want := func(step string, got offer.MatchKeys, code, tb string, vetted bool) {
+		t.Helper()
+		if len(got.Codes) != 1 || got.Codes[0] != code || got.CapacityTB != tb || got.Vetted != vetted {
+			t.Errorf("%s: keys = %+v, want [%s] %q vetted=%v", step, got, code, tb, vetted)
+		}
+	}
+	want("title", poll("Seagate ST16000NM001G 16TB", offer.ProductHint{}), "ST16000NM001G", "16", false)
+	want("title changed", poll("Seagate ST18000NM000J 18TB", offer.ProductHint{}), "ST18000NM000J", "18", false)
+	vetted := offer.ProductHint{Text: "Seagate ST18000NM000J 18TB", Vetted: true}
+	want("vetted hint", poll("Seagate ST18000NM000J 18TB", vetted), "ST18000NM000J", "18", true)
+	want("unvetted after vetted", poll("Seagate ST20000NM007D 20TB", offer.ProductHint{}), "ST18000NM000J", "18", true)
+	want("nothing stated", poll("A drive", offer.ProductHint{}), "ST18000NM000J", "18", true)
+	if n := retain(t, s, hold6h(), at.Add(7*time.Hour)); n != 1 {
+		t.Fatalf("purged %d, want 1", n)
+	}
+	want("after the purge", heldRows(t, s)["k"].Keys, "ST18000NM000J", "18", true)
 }
 
 func retain(t *testing.T, s offer.Store, r offer.Retention, now time.Time) int {
