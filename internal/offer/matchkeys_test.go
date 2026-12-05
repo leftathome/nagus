@@ -68,7 +68,7 @@ func TestKeysFor(t *testing.T) {
 	if k := KeysFor(title, declared); !k.Vetted || !reflect.DeepEqual(k.Codes, want) || k.CapacityTB != "0.5" {
 		t.Errorf("declared mpn and gtin: %+v, want codes %v held whole, first", k, want)
 	}
-	for _, mpn := range []string{"WD 40", "N/A", "Unknown", "DOES-NOT-APPLY", "https://x.test/ST1", "a1@x.test"} {
+	for _, mpn := range []string{"WD 40", "N/A", "Unknown", "DOES-NOT-APPLY", "https://x.test/ST1", "a1@x.test", "bit.ly/3xYz9"} {
 		if k := KeysFor(title, ProductHint{MPN: mpn, Vetted: true}); k.Vetted || k.Codes[0] != "ST16000NM001G" {
 			t.Errorf("declared mpn %q: %+v, want the title's codes", mpn, k)
 		}

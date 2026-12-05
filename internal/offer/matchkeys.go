@@ -65,11 +65,13 @@ func KeysFor(title string, h ProductHint) MatchKeys {
 // upper-cased), held only when it is part-number-shaped: a letter AND a
 // digit, from A-Z 0-9 . _ / -. That refuses placeholders ("N/A", "Unknown")
 // that would otherwise hide the title's real codes, and anything that could
-// carry a link or an address (":", "@", spaces). quark would key some of the
+// carry a link or an address (":", "@", spaces, "." with "/"). quark would key some of the
 // refused ones; those listings fall back to their title's codes.
 func declaredMPN(mpn string) (string, bool) {
 	k := strings.ToUpper(strings.TrimSpace(mpn))
-	if len(k) > 64 || !partShaped(k) {
+	// "." with "/" is how a scheme-less link looks ("bit.ly/3xYz9"); no
+	// part number nagus has seen needs both.
+	if len(k) > 64 || !partShaped(k) || (strings.Contains(k, ".") && strings.Contains(k, "/")) {
 		return "", false
 	}
 	for _, r := range k {
