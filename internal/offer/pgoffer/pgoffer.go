@@ -456,8 +456,9 @@ func (s *Store) ApplyRetention(ctx context.Context, sourceID string, r offer.Ret
 // (SELECT ... FOR UPDATE on the offer, then the history insert). Deleting the
 // history first and the offers second was the opposite order, and a Put of a
 // purged offer running alongside deadlocked (40P01). So the purged offers are
-// deleted FIRST, then -- in a SEPARATE statement -- every history row of
-// those offers, whatever its observed_at; the window purge of the surviving
+// locked FIRST (SELECT id ... FOR UPDATE), then held (held_listings, when the
+// policy holds), then deleted by id, then -- in a SEPARATE statement -- every
+// history row of those offers, whatever its observed_at; the window purge of the surviving
 // offers' history comes after and takes no offer lock.
 //
 // Why two statements and not one data-modifying CTE: a statement runs on ONE

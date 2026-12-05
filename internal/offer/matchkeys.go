@@ -38,12 +38,14 @@ func (k MatchKeys) Replaces(old MatchKeys) bool {
 }
 
 // KeysFor returns the keys of an offer: from its hint when glovebox vetted it
-// and the hint yields any, else from its title, unvetted. A declared part
+// and the hint yields at least one CODE, else from its title, unvetted (a
+// vetted capacity alone must not replace the title's codes). A declared part
 // number and GTIN are held whole, as quark keys them (product.Hint.Refs);
-// the hint's model and text are tokenized like a title.
+// the hint's text is tokenized like a title. Its model is not: quark keys a
+// model only together with a brand, never as a part number.
 func KeysFor(title string, h ProductHint) MatchKeys {
 	if h.Vetted {
-		k := KeysFromText(h.Model+" "+h.Text, true)
+		k := KeysFromText(h.Text, true)
 		var declared []string
 		if mpn, ok := declaredMPN(h.MPN); ok {
 			declared = append(declared, mpn)
@@ -52,27 +54,36 @@ func KeysFor(title string, h ProductHint) MatchKeys {
 			declared = append(declared, strings.Repeat("0", 14-len(g))+g)
 		}
 		k.Codes = mergeCodes(declared, k.Codes)
-		if !k.Empty() {
+		if len(k.Codes) > 0 {
 			return k
 		}
 	}
 	return KeysFromText(title, false)
 }
 
-// declaredMPN is quark's part-number key (trimmed, upper-cased, holding a
-// letter or digit), or false when it is not one or cannot be held: codes are
-// stored space-separated, so one with a space is left to the tokenizer.
+// declaredMPN is a declared part number as quark keys it (trimmed,
+// upper-cased), held only when it is part-number-shaped: a letter AND a
+// digit, from A-Z 0-9 . _ / -. That refuses placeholders ("N/A", "Unknown")
+// that would otherwise hide the title's real codes, and anything that could
+// carry a link or an address (":", "@", spaces). quark would key some of the
+// refused ones; those listings fall back to their title's codes.
 func declaredMPN(mpn string) (string, bool) {
 	k := strings.ToUpper(strings.TrimSpace(mpn))
-	if k == "" || len(k) > 64 || strings.ContainsAny(k, " \t") || !strings.ContainsAny(k, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") {
+	if len(k) > 64 || !partShaped(k) {
 		return "", false
 	}
 	for _, r := range k {
-		if r > 0x7E || r < 0x21 {
+		if (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '_' && r != '/' && r != '-' {
 			return "", false
 		}
 	}
 	return k, true
+}
+
+// partShaped reports a letter and a digit both present (quark's
+// partNumberShaped).
+func partShaped(s string) bool {
+	return strings.ContainsAny(s, "0123456789") && strings.ContainsAny(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 }
 
 // mergeCodes puts the declared codes first, then the read ones, once each,
@@ -103,6 +114,11 @@ func validGTINShape(g string) bool {
 // '-' and '.', edge punctuation trimmed, 5 to 64 long, holding a letter and a
 // digit; or a GTIN-shaped digit run with a valid check digit. Measurements
 // ("7200RPM", "3.5IN") are dropped so they do not use up the slots.
+//
+// Known differences from quark's keys: invisible runes are stripped first
+// (quark splits on a joiner), so a title hiding a joiner inside a part number
+// yields one code here and two tokens there. nagus strips the same runes from
+// the hint text it sends quark, so for vetted text the keys agree.
 func KeysFromText(text string, vetted bool) MatchKeys {
 	text = textclean.StripInvisible(text)
 	k := MatchKeys{Vetted: vetted, CapacityTB: capacityTB(text)}
@@ -115,11 +131,11 @@ func KeysFromText(text string, vetted bool) MatchKeys {
 			break
 		}
 		f = strings.Trim(f, ".-")
-		if len(f) < 5 || len(f) > 64 || seen[f] || measurement.MatchString(f) {
+		if len(f) < 5 || len(f) > 64 || measurement.MatchString(f) {
 			continue
 		}
-		if code, ok := codeOf(f); ok {
-			seen[f] = true
+		if code, ok := codeOf(f); ok && !seen[code] {
+			seen[code] = true
 			k.Codes = append(k.Codes, code)
 		}
 	}
@@ -139,7 +155,7 @@ func codeOf(tok string) (string, bool) {
 		}
 		return "", false
 	}
-	return tok, strings.ContainsAny(tok, "0123456789") && strings.ContainsAny(tok, "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+	return tok, partShaped(tok)
 }
 
 func digitsOnly(s string) bool {

@@ -15,13 +15,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   text, link or seller. Forgotten 24 hours after a stated end, or 90 days after
   it was last newly seen. Nothing reads it yet.
 - **Held listings keep potential match keys** (nagus-z6y): up to 8 codes and
-  the one capacity the text states. A declared part number or GTIN is held
-  whole, as quark keys it; free text is tokenized by quark's free-text rule (a
-  letter and a digit, or a valid GTIN), minus measurements like `7200RPM`, so
-  a code is a key quark would look up,
-  so a listing can be matched to a product after its title is purged. Taken
-  from the glovebox-vetted hint when it yields any, else from the stored title
-  and marked unvetted; unvetted keys must pass glovebox before quark or an
+  the one capacity the text states, so a listing can be matched to a product
+  after its title is purged. A declared part number (part-number-shaped only:
+  "N/A" is not one) or GTIN is held whole, as quark keys it; the hint text or
+  title is tokenized by quark's free-text rule (a letter and a digit, or a
+  valid GTIN), minus measurements like `7200RPM`. Taken from the
+  glovebox-vetted hint when it yields a code, else from the stored title and
+  marked unvetted; unvetted keys must pass glovebox before quark or an
   agent sees them. Vetted keys are never replaced by unvetted ones, and a poll
   that states none erases nothing. Columns `match_codes`, `capacity_tb`,
   `match_vetted`, added in place.

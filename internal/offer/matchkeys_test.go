@@ -21,6 +21,7 @@ func TestKeysFromText(t *testing.T) {
 		{"two capacities none", "Lot 2x 4TB + 1x 8TB drives", nil, ""},
 		{"link speed not capacity", "SAS 12Gb/s HDD", nil, ""},
 		{"valid GTIN padded", "UPC 718037855578 drive", []string{"00718037855578"}, ""},
+		{"GTIN spellings once", "718037855578 0718037855578", []string{"00718037855578"}, ""},
 		{"invalid GTIN dropped", "UPC 718037855579 drive", nil, ""},
 		{"digits not a GTIN dropped", "item 1234567 drive", nil, ""},
 		{"measurements dropped", "12.0TB 7200RPM 3.5INCH 256MB", nil, "12"},
@@ -67,8 +68,18 @@ func TestKeysFor(t *testing.T) {
 	if k := KeysFor(title, declared); !k.Vetted || !reflect.DeepEqual(k.Codes, want) || k.CapacityTB != "0.5" {
 		t.Errorf("declared mpn and gtin: %+v, want codes %v held whole, first", k, want)
 	}
-	if k := KeysFor(title, ProductHint{MPN: "WD 40", Vetted: true}); k.Vetted {
-		t.Errorf("an mpn with a space is not held whole: %+v", k)
+	for _, mpn := range []string{"WD 40", "N/A", "Unknown", "DOES-NOT-APPLY", "https://x.test/ST1", "a1@x.test"} {
+		if k := KeysFor(title, ProductHint{MPN: mpn, Vetted: true}); k.Vetted || k.Codes[0] != "ST16000NM001G" {
+			t.Errorf("declared mpn %q: %+v, want the title's codes", mpn, k)
+		}
+	}
+	// A vetted capacity alone does not replace the title's codes.
+	if k := KeysFor(title, ProductHint{Brand: "Seagate", Model: "Exos X16 16TB", Text: "Exos 16TB", Vetted: true}); k.Vetted || k.Codes[0] != "ST16000NM001G" {
+		t.Errorf("vetted capacity, no codes: %+v, want the title's codes", k)
+	}
+	// The model is not a part number.
+	if k := KeysFor(title, ProductHint{Model: "X16-AB12", Text: "ST20000NM007D", Vetted: true}); !reflect.DeepEqual(k.Codes, []string{"ST20000NM007D"}) {
+		t.Errorf("model tokenized: %+v", k)
 	}
 }
 
