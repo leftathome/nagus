@@ -6,43 +6,116 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-06
+
+### Upgrade notes
+
+**Read before deploying. The first poll after this upgrade DELETES data that
+cannot be recovered except from a backup.**
+
+- **The first eBay poll purges every eBay offer unseen for 6 hours**
+  (nagus-z6y). On 0.17.2 the 6-hour eBay purge ran only when a poll covered
+  every match, which for `ebay:ebay` was never (see Security). As of
+  2026-11-30 that left 3,173 of 3,244 stored eBay offers, first seen from
+  2026-08-08, and their price history (2,728 rows then); the count has grown
+  since (3,469 eBay offers on 2026-12-05). The first poll also deletes every
+  eBay price history row older than 6 hours, those of live offers included.
+  The first poll runs at pod start, not one interval later. It is logged as
+  `ingest: purged N ebay:ebay offers past their retention window` and, when
+  the fetch succeeds, also as `offers-purged=N` on the `nagus serve: source
+  ebay:ebay fetched=...` line (there is no Prometheus metric for it).
+- **If the hold fails, nothing is purged.** The hold runs in the purge's
+  transaction, so an error rolls the purge back; the only sign is `ingest:
+  offer retention ebay:ebay failed: ...`. Absence of the purge line is not
+  success: after the first poll, check that no eBay offer is older than 6
+  hours and that `held_listings` is not empty.
+- **Before the purge, every eBay listing is copied into the new table
+  `held_listings`** (nagus-z6y, !60 and !61): the hold copies ALL of the
+  source's current offers, not only the ones being purged, so after the first
+  poll it holds about as many rows as there were eBay offers before it, minus
+  auctions that ended more than 24 hours earlier (held and forgotten in the
+  same poll); rows whose codes came from the stored title are marked
+  `match_vetted = false`. A row keeps item number, quark product id, first recorded price and
+  currency, condition, first/last seen, stated end, up to 8 codes and one
+  capacity: no text, link or seller. It is forgotten 24 hours after a stated
+  end, or 90 days after the poll that last saw the listing newly (for rows
+  first held at this upgrade: 90 days after the upgrade). Nothing reads it yet
+  (nagus-dhh will).
+- **Back up the offers database first** (operator decision, nagus-z6y). In
+  production the offers live in the shared CloudNativePG database `nagus`
+  (`storage.backend: postgres`): take a `pg_dump` of it before rolling the
+  HelmRelease, and delete the dump once the release is verified, because it
+  still holds the purged rows. The cluster's own base backups and WAL archive
+  hold them too until they age out (14 days on orac). With the SQLite
+  backend, copy the offers file (`offers.sqlitePath`) instead.
+- **An eBay outage or budget back-off over 6 hours now empties eBay offers and
+  items.** Purge sources purge by age after a FAILED fetch too, including
+  `ErrBudgetExhausted` back-off; this is what eBay License 8.1(b) requires.
+  The daily call budget resets at UTC midnight, so exhausting it more than 6
+  hours before then empties eBay offers until the next day; listings that
+  return come back as new offers (first seen and quark resolution start over).
+- **Rolling back** to 0.17.2 does not restore purged rows (only the dump does),
+  stops the 6-hour eBay purge again, resumes storing raw `seller_*` values,
+  and leaves `held_listings` in place, unread and never forgotten (0.17.2 has
+  no forgetting); after rolling back for good, run `DELETE FROM
+  held_listings`.
+- **Schema**: `held_listings` is created on startup (`CREATE TABLE IF NOT
+  EXISTS`, Postgres and SQLite; the memory store keeps it in process); an older
+  binary ignores it. No chart template or values change: chart 0.17.3 differs
+  from 0.17.2 only in `version` and `appVersion`.
+
 ### Added
 
 - **Listings are held after their eBay offer is purged** (nagus-z6y): new table
-  `held_listings` (source id, item number, quark product id, first
-  recorded price, currency, condition, first/last seen, stated end), filled before the purge in its
-  transaction, so that a listing can be checked when it ends (nagus-dhh). No
-  text, link or seller. Forgotten 24 hours after a stated end, or 90 days after
-  it was last newly seen. Nothing reads it yet.
+  `held_listings` (source id, item number, quark product id, first recorded
+  price, currency, condition, first/last seen, stated end), so that a listing
+  can be checked when it ends (nagus-dhh). Every eBay poll copies each current
+  offer into it, inside the purge's transaction and before the purge deletes
+  anything (Postgres locks the rows it will purge first). A known end or price
+  is never erased by a poll that omits it. No text, link or seller. Forgotten
+  24 hours after a stated end, or 90 days after it was last newly seen, on the
+  source's own polls and at startup. Nothing reads it yet.
 - **Held listings keep potential match keys** (nagus-z6y): up to 8 codes and
   the one capacity the text states, so a listing can be matched to a product
   after its title is purged. A declared part number (part-number-shaped only:
-  "N/A" is not one) or GTIN is held whole, as quark keys it; the hint text or
-  title is tokenized by quark's free-text rule (a letter and a digit, or a
-  valid GTIN), minus measurements like `7200RPM`. Taken from the
-  glovebox-vetted hint when it yields a code, else from the stored title and
-  marked unvetted; unvetted keys must pass glovebox before quark or an
-  agent sees them. Vetted keys are never replaced by unvetted ones, and a poll
-  that states none erases nothing. Columns `match_codes`, `capacity_tb`,
-  `match_vetted`, added in place.
+  "N/A" is not one, nor a URL with a scheme, an address with `@`, or a
+  dotted path with `/`) or GTIN is held whole,
+  as quark keys it; the hint text or title is tokenized by quark's free-text
+  rule (a letter and a digit, or a valid GTIN), minus measurements like
+  `7200RPM`. Taken from the glovebox-vetted hint when it yields a code, else
+  from the stored title and marked unvetted; unvetted keys must pass glovebox
+  before quark or an agent sees them. Vetted keys are never replaced by
+  unvetted ones, and a poll that states none erases nothing (a poll that
+  states codes but no capacity replaces both). Columns
+  `match_codes`, `capacity_tb`, `match_vetted`, added in place.
+- **Retention deletes are logged** (nagus-z6y): `ingest: purged N <source>
+  offers past their retention window`.
+
+### Fixed
+
+- **Implausible eBay end dates are ignored** (nagus-z6y): an auction's
+  `itemEndDate` before 2000 or after 2200 is treated as no stated end (stores keep
+  nanoseconds in an int64, which ends in 2262).
 
 ### Security
 
 - **eBay offers are deleted 6 hours after they were last seen, as documented**
   (nagus-z6y). The purge was skipped, together with expiry, whenever a fetch was
-  incomplete -- which eBay's always is -- so eBay offers and their price history
+  incomplete -- for `ebay:ebay`, whose query matches more listings than the
+  one page it reads, every poll -- so eBay offers and their price history
   accumulated. Retention now runs after incomplete fetches too (for other
-  sources that is only the 365-day price-history trim), and for purge sources
-  after a FAILED fetch: an outage over 6 hours empties their offers and items. Expiry still
-  requires a complete fetch. **The first poll after upgrading deletes every offer
-  of each configured eBay source unseen for 6 hours, and every eBay price
-  history row older than 6 hours, those of live offers included; this cannot be
-  undone.**
-- **Raw seller values are no longer stored on offers** (nagus-z6y):
-  `seller_feedback_pct`, `seller_feedback_score`, `seller_account_age_days` and
-  `seller_recent_sales` were written to `offers.aspects_json`, which SECURITY.md
-  rules out. The extractor still receives them in memory for its coarse tiers.
-  Existing rows lose them when re-polled or purged.
+  sources that is only the price-history trim, 365 days by default), and for
+  purge sources after a FAILED fetch: an outage over 6 hours empties their
+  offers and items. Expiry, and the mail-state purge, still require a complete
+  fetch. **The first poll after upgrading deletes every offer of each
+  configured eBay source unseen for 6 hours, and every eBay price history row
+  older than 6 hours, those of live offers included; this cannot be undone.**
+- **Raw seller values are no longer stored on offers** (nagus-z6y): every
+  `seller_*` aspect (today `seller_feedback_pct`, `seller_feedback_score`,
+  `seller_account_age_days`, `seller_recent_sales`) was written to
+  `offers.aspects_json`, which SECURITY.md rules out. The extractor still
+  receives them in memory for its coarse tiers. Existing rows lose them when
+  re-polled or purged.
 
 ## [0.17.2] - 2026-11-14
 
