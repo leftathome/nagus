@@ -1,21 +1,25 @@
 # nagus architecture
 
-Last verified against a running deployment: 2026-08-02.
+Last checked against the code at main 52bf05a and the orac deployment
+(v0.17.2): 2026-12-06.
 
 Authoritative design lives in `docs/design/2026-07-01-nagus-design.md` (READ IT
 before changing architecture) and `docs/superpowers/specs/2026-07-26-nagus-offer-product-rearchitecture.md`.
+Both are dated records; where they disagree with this file, this file and the
+code describe the current state.
 This file is the orientation you want *before* those: what exists, why it is
 shaped this way, and which parts are load-bearing.
 
 ## What nagus is
 
-Monitor sources → sanitize → extract → normalize → store → hard-filter → enrich
-→ score → surface. It finds and reports; **it never acts.** `search_items` is
-eyes, not hands: no auto-buy, no bidding, no contacting sellers.
+Monitor sources -> glovebox gate -> extract -> normalize -> store -> hard-filter
+-> enrich -> score -> surface. It finds and reports; **it never acts.**
+`search_items` is eyes, not hands: no auto-buy, no bidding, no contacting
+sellers.
 
 ## The two stores, and why there are two
 
-    SOURCES ──► OFFER STORE ──────────────► (evaluation) ──► ITEM STORE ──► SURFACE
+    SOURCES --> OFFER STORE ---------------> (evaluation) --> ITEM STORE --> SURFACE
                every listing, always        only for            typed,        search_items
                untrusted bytes at rest      active categories   scored        /search /watches
 
@@ -28,19 +32,21 @@ a source returns, whether or not any category evaluates it. This exists so that
 activating a category later does not cold-start, and so price history survives
 for goods nothing currently scores. Same three adapters, same contract discipline
 (`internal/offer/offerstoretest` is the specification; each adapter is one
-implementation).
+implementation). It is off unless `NAGUS_OFFERS` (chart `offers.enabled`) is
+set; prod runs with it on.
 
 On **postgres** both live in ONE database as separate, loosely-related table
-sets — backup and restore are then a single unit, so item and offer state cannot
-be restored out of step. On **sqlite** the offer store is a separate FILE,
-because SQLite's constraints are real there: a VACUUM takes a database-wide lock
-and the pool is capped at one connection, so sharing a file would put offer
-maintenance in front of the read path.
+sets -- backup and restore are then a single unit, so item and offer state cannot
+be restored out of step. On **sqlite** the offer store is a separate FILE
+(`NAGUS_OFFERS_DB`, chart default `/data/nagus-offers.db`), because SQLite's
+constraints are real there: a VACUUM takes a database-wide lock and the pool is
+capped at one connection, so sharing a file would put offer maintenance in
+front of the read path. Prod runs postgres.
 
 ## Three distinctions that are easy to conflate and expensive to get wrong
 
 1. **Expiry is not deletion.** An offer the source stops showing becomes
-   `expired` and is RETAINED — "vendor X ran this at $Y last week" is real
+   `expired` and is RETAINED -- "vendor X ran this at $Y last week" is real
    evidence. Only per-source *retention policy* deletes.
 2. **Expired is not purchasable.** An expired listing is gone; recommending it
    wastes the reader's time at best. `offer.Query` therefore returns only
@@ -57,8 +63,22 @@ eBay Content within ~6h; a Shopify storefront has no such obligation, and purgin
 it would have been actively harmful (a few hours of rate-limiting would have
 wiped its corpus). `cmd/nagus.retentionForSource` is the policy table.
 `summarize-decay` is carried in config but deliberately REJECTED at validation
-rather than silently downgraded — both plausible downgrades are wrong in ways
+rather than silently downgraded -- both plausible downgrades are wrong in ways
 nobody would notice.
+
+**Expiry and retention run on different conditions** (`internal/pipeline`,
+`Ingester.keepOffers`). Expiry (3 missed poll intervals) needs a COMPLETE fetch.
+Retention is about age, not absence, so it runs after every ingest, an
+incomplete or failed fetch included (nagus-z6y): an eBay source whose fetches
+fail for more than 6h loses its offers and items.
+
+**Held listings** (nagus-z6y): before the eBay purge deletes an offer, the same
+transaction copies it into `held_listings` -- source, item number, quark product
+id, first known price, condition, dates, and up to 8 potential match codes plus
+a capacity (`match_vetted` false when they came from text glovebox had not
+passed). No text, link or seller. A row is forgotten 24h after its stated end,
+or 90 days (`offer.MaxHold`) after it was last newly seen. Nothing reads it yet;
+it exists for the end-of-listing check (nagus-dhh).
 
 **Price history** (`offer_price_history`, nagus-0ta) follows the same rule:
 eBay rows are deleted with the offer and never outlive the 6h window; other
@@ -67,19 +87,32 @@ row per price CHANGE (the nagus-417 rule), plus the first known price, written
 in `Put`'s transaction; `offer.HistoryRows` is that rule for every adapter.
 Design: `docs/design/2026-10-03-offer-price-history.md`.
 
+## The glovebox gate
+
+Every source with a category calls the glovebox sanitize gate once per listing
+before its offer is recorded (`internal/glovebox`; without a configured
+glovebox the in-process Passthrough is used, and it vets nothing). Product
+hints (brand, MPN, GTIN, model, text) are stored with `offers.hint_vetted`, set
+only when glovebox passed the listing, and only vetted hints are sent to quark
+(nagus-voe). An offer-only source records no hint.
+
 ## Sources
 
-Connectors live in `internal/connector/`. A connector returns `listing.Raw`;
-`Title`/`Body`/aspect VALUES are UNTRUSTED and are never interpreted.
+Connectors live in `internal/connector/` (in this repo, not in glovebox). A
+connector returns `listing.Raw`; `Title`/`Body`/aspect VALUES are UNTRUSTED and
+are never interpreted. The source `type` values are the cases of
+`buildConnectorForSource` in `cmd/nagus/category.go`.
 
-| Connector | Notes |
+| `type` | Notes |
 |---|---|
 | `ebay` | Browse API, OAuth client_credentials. Budgeted (~5k calls/day). |
 | `shopify` | ONE generic connector, N store configs. Public `/products.json`, no auth. |
-| `zillapi` | Land. Built and tested, **not deployed** — bills per RESULT returned. |
-| `imapmail` | The deals mailbox (DKIM verified by nagus). Parsers: `deal-jsonl-v1` (household submissions, `internal/deal`) and `promo-vision-v1` (image-only retailer mail read by a vision model, `internal/promo`). |
+| `commerce7`, `vinoshipper`, `orderport`, `dynamics365` | Winery storefront platforms (wine). One generic connector per platform; `nagus fingerprint` identifies which a store runs. |
+| `ttbcola` | TTB label approvals (COLA) for named brands: unpriced release signals for the `release` category. |
+| `zillapi` | Land. Built and tested, **not deployed** -- bills per RESULT returned. |
+| `imap` | The deals mailbox (`internal/connector/imapmail`, DKIM verified by nagus; a first-read pass is remembered in `mail_auth_passes` so Gmail's 7-day DKIM expiry does not unverify mail, nagus-aoq). Parsers: `deal-jsonl-v1` (household submissions, `internal/deal`) and `promo-vision-v1` (image-only retailer mail read by a vision model, `internal/promo`). |
 
-**Craigslist is a PROHIBITED source** — see the hard rule in CLAUDE.md.
+**Craigslist is a PROHIBITED source** -- see the hard rule in CLAUDE.md.
 
 ### Promo mail read by a vision model (`internal/promo`)
 
@@ -115,8 +148,14 @@ Product-identity hints are the sharp example. One store's `vendor` is the real
 manufacturer ("Western Digital"); another's is its own house label on generic
 hardware. Inferring brand from `vendor` would mint false product identities, so
 `brandTag` / `skuIsMpn` / `skuSuffixes` are per-store and default to emitting
-nothing. A store whose data cannot identify a product stays ungrouped — the
+nothing. A store whose data cannot identify a product stays ungrouped -- the
 honest answer.
+
+## Categories
+
+`hdd`, `land`, `wine` and `release` (`cmd/nagus/category.go`). `release`
+carries unpriced facts about upcoming bottlings (TTB label approvals), never
+offers.
 
 ## Scoring and the reference
 
@@ -130,22 +169,29 @@ while looking authoritative.
 
 ## Deployment
 
-Flux HelmRelease in `steve/gitops` → `clusters/orac/apps/nagus/`. Chart in
-`charts/nagus`. Images are multi-arch (the cluster is mostly arm64; an amd64-only
-image once crashlooped a rollout into an outage). Secrets come from Vault via
-ExternalSecrets — never in `config.json`, which is committed via a ConfigMap.
+Flux HelmRelease `nagus` in `steve/gitops` -> `clusters/orac/apps/nagus/`, one
+multi-source release (`sources` / `categories` values rendered into
+`config.json`). Chart in `charts/nagus`. Prod consumes the chart from the
+GitLab registry (`HelmRepository` `nagus` in `flux-system`,
+`oci://registry.orac.local/agentic/nagus/charts`) and the image from
+`registry.orac.local/agentic/nagus/nagus`, both pinned to a release version
+(`X.Y.Z`, no `v`). Images are multi-arch (the cluster is mostly arm64; an
+amd64-only image once crashlooped a rollout into an outage). Secrets come from
+Vault via ExternalSecrets -- never in `config.json`, which is committed via a
+ConfigMap.
 
 ## Where the bodies are buried
 
-- **Image tags are 8-char SHAs**, not 7.
+- **Image tags:** a tag pipeline publishes `X.Y.Z` (no `v`); a main pipeline
+  publishes the 8-char commit SHA (`$CI_COMMIT_SHORT_SHA`), not 7.
 - **`kubectl rollout status` can report success for a change that did not
-  apply** — it describes the *previous* rollout. Chart 0.5.1 added checksum
+  apply** -- it describes the *previous* rollout. Chart 0.5.1 added checksum
   annotations so config-only edits roll the pod; before that they silently did
   not.
 - **Paginated fetches can cap silently.** The connector now warns; two live
   sources had been truncated for days.
-- **Expiry requires complete coverage** — a partial fetch cannot distinguish a
-  withdrawn listing from one it never reached.
+- **Expiry requires complete coverage** -- a partial fetch cannot distinguish a
+  withdrawn listing from one it never reached. Retention does not wait for it.
 - **The CI amd64 leg OOMs intermittently** under node memory pressure. Retrying
   the job usually succeeds.
 - **Zillapi bills per RESULT**, so the poll window must equal the poll interval

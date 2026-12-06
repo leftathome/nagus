@@ -1,5 +1,9 @@
 # nagus offer/product re-architecture
 
+> Dated design record (2026-07-26). Its Craigslist examples are superseded:
+> Craigslist is a prohibited source, removed in 0.2.0 (see CLAUDE.md). For the
+> current shape see `.agent/system/architecture.md`.
+
 Status: DESIGN (approved to build the dgq slice first)
 Date: 2026-07-26
 Beads: nagus-dgq (slice 1, built first), nagus-q6u (slice 2, offer store),

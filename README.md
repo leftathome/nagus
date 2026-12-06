@@ -29,10 +29,12 @@ connector -> glovebox sanitize -> extract/tokenize -> normalize -> store
 
 Two reference adapters: **land** (free gov geo-enrichment: FEMA flood / USGS
 elevation / USDA soil / USFWS wetlands / Census geocode, plus a parcel-data
-adapter) and **HDD** (`$/TB` deal-watch via a free valuation API). eBay Browse is
-the common-denominator listing connector for durables; land acquisition is
+adapter) and **HDD** (`$/TB` deal-watch against a reference derived from
+nagus's own ingested offers, `internal/valuation/hdd`). eBay Browse, Shopify
+storefronts and the deals mailbox are the HDD listing sources; land acquisition is
 Zillapi (`internal/connector/zillapi`), which replaced a Craigslist RSS source
-after Craigslist retired that feed. Zillapi bills per RESULT returned, so a land
+removed because Craigslist's Terms of Use bar any automated collection
+(Craigslist is a prohibited source; see `CLAUDE.md`). Zillapi bills per RESULT returned, so a land
 source polls daily with a bounded result cap -- see
 `docs/design/2026-07-29-zillapi-land-connector.md`.
 
@@ -46,6 +48,11 @@ per-destination rules table computes where it may legally ship, and a watch
 picks its destination jurisdiction: the household's own, or a gift
 recipient's abroad (fail closed throughout). See
 [`docs/design/2026-08-30-wine-category.md`](docs/design/2026-08-30-wine-category.md).
+Wine sources are winery storefronts (Shopify, Commerce7, Vinoshipper,
+OrderPort, Dynamics 365 Commerce) and the deals mailbox.
+
+A fourth category, **release**, carries unpriced signals about upcoming
+bottlings -- TTB label approvals (`ttbcola` source) -- never offers.
 
 ## Design
 
@@ -88,9 +95,15 @@ sources carry `offer_origin: "email_image"` and `submitted_by:
 
 ## Boundaries
 
-- **glovebox** owns connectors + sanitization + extract/tokenize.
-- **nagus** (this repo) owns the spine, the item store, enrichment facets,
-  scoring, category bundles, and the `search_items` MCP server.
+- **glovebox** owns sanitization: every listing a category evaluates passes
+  its gate (`internal/glovebox` is the client) before extraction, and only
+  hints from a passed listing reach quark.
+- **nagus** (this repo) owns the spine, the item store and offer store,
+  enrichment facets, scoring, category bundles, and the MCP server. Today its
+  source connectors (`internal/connector`) and extractors (`internal/extract`)
+  also live here, although the original design placed them in glovebox.
+- **quark** owns product identity: nagus sends it vetted product hints and
+  stores the product id it returns.
 - **openclaw** registers the MCP tool for agents and wires delivery.
 
 ## Development

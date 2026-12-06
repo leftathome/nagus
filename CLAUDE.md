@@ -28,8 +28,10 @@ recognizer/archiver, and openclaw (agent runtime + delivery).
   API, a headless browser, or relocating the same fetch into glovebox. Moving code
   does not change consent. If a land source is needed, use Zillapi
   (`internal/connector/zillapi`).
-- **Storage is an adapter.** SQLite+FTS5 and Postgres+pgvector both implement
-  `internal/store.Store`. Do not couple the pipeline to one backend.
+- **Storage is an adapter.** SQLite (FTS5) and Postgres (full-text; pgvector is
+  deferred, not in the shared image) both implement `internal/store.Store`, and
+  the offer store (`internal/offer`) has the same two adapters. Do not couple
+  the pipeline to one backend.
 
 ## Repo boundaries (file cross-repo work as the right project's bead)
 
@@ -55,10 +57,15 @@ Use `bd` (beads), not TodoWrite / markdown TODO lists. `bd ready` for next work,
 
 ## CI
 
-- **GitLab (`.gitlab-ci.yml`, gitlab.orac.local) is primary** for dev/test. The
-  unit gate is vet + race tests; build/chart/release land with the first image
-  (kaniko via `homelab/ci-templates`, as glovebox does).
-- **GitHub Actions (`.github/workflows`) is the downstream public mirror + release.**
+- **GitLab (`.gitlab-ci.yml`, gitlab.orac.local) is primary.** Every MR, main
+  and tag pipeline runs the gates: `lint`, `test` (vet + race tests with a
+  Postgres service) and `vulncheck`. main and tags then build the multi-arch
+  image (kaniko via `homelab/ci-templates`), push the chart, and a tag creates
+  a GitLab Release. Prod deploys the GitLab registry's image and chart (see
+  `docs/RELEASE.md`, `docs/DEPLOY.md`).
+- **GitHub (`.github/workflows`) is the downstream public mirror** (GitLab
+  push-mirrors main and tags) and publishes the public GHCR image, chart and
+  binaries.
 - Non-trivial changes: branch + MR (glovebox policy). Trivial fixes may push to main.
 
 
