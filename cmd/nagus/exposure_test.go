@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -25,19 +26,29 @@ type stubConnector struct{ id string }
 func (c stubConnector) SourceID() string                             { return c.id }
 func (c stubConnector) Fetch(context.Context) ([]listing.Raw, error) { return nil, nil }
 
+// vettingStub stands in for the glovebox gate: any Sanitizer that is not the
+// in-process Passthrough vets text (pipeline.Ingester.VetsText).
+type vettingStub struct{}
+
+func (vettingStub) Sanitize(ctx context.Context, r listing.Raw) (listing.Sanitized, error) {
+	return sanitize.Passthrough{Name: "glovebox.sanitize"}.Sanitize(ctx, r)
+}
+
 // exposureServer is newTestServer (the gated eBay fixture source, now with
 // eBay's URL policy) plus an OFFER-ONLY source and stored items from it, from
 // the gated source with bad links, and from a source no longer configured.
 func exposureServer(t *testing.T) (*server, map[string]string) {
 	t.Helper()
 	srv := newTestServer(t)
+	srv.serveUngatedText = false // production: the eBay source is glovebox-gated
+	srv.ingesters[0].Sanitizer = vettingStub{}
 	srv.ingesters[0].URLPolicy = &sanitize.URLPolicy{Hosts: ebayLinkHosts}
 	offerOnly := &pipeline.Ingester{
 		Connector: stubConnector{id: "shopify:savemyserver"}, Offers: offer.NewMemoryStore(),
 		URLPolicy: &sanitize.URLPolicy{Hosts: []string{"savemyserver.com"}},
 	}
 	srv.ingesters = append(srv.ingesters, offerOnly)
-	if !srv.ingesters[0].GatesText() || offerOnly.GatesText() {
+	if !srv.ingesters[0].VetsText() || offerOnly.GatesText() {
 		t.Fatal("fixture: the eBay source must gate text and the offer-only source must not")
 	}
 	ids := map[string]string{}
@@ -216,5 +227,60 @@ func TestURLPolicyForSource(t *testing.T) {
 		if _, why := pol.Check("http://" + strings.TrimPrefix(c.ok, "https://")); why == "" {
 			t.Errorf("%s: plain http accepted", c.src.Type)
 		}
+	}
+}
+
+// nagus-rgf (owner decision 2026-12-07): with no glovebox configured, the
+// in-process Passthrough vets nothing, so every row's text is withheld unless
+// the dev opt-in NAGUS_DEV_SERVE_UNGATED_TEXT is set.
+func TestPassthroughTextWithheldUnlessDevOptIn(t *testing.T) {
+	srv := newTestServer(t) // eBay fixture source, Passthrough sanitizer
+	if srv.ingesters[0].VetsText() || !srv.ingesters[0].GatesText() {
+		t.Fatal("fixture: the Passthrough source crosses a sanitizer but vets nothing")
+	}
+	srv.serveUngatedText = false
+	rows := mcpSearchRowsByID(t, srv)
+	if len(rows) != 3 {
+		t.Fatalf("%d rows, want the 3 fixture drives (withheld text keeps the row)", len(rows))
+	}
+	for id, r := range rows {
+		if r.Title != "" || r.TextWithheld != textWithheldNoGate || r.PriceCents == 0 {
+			t.Errorf("%s: title %q text_withheld %q price %d; want text withheld as no_glovebox_gate, price kept", id, r.Title, r.TextWithheld, r.PriceCents)
+		}
+		_, res := callTool(t, srv, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_item","arguments":{"id":"`+id+`"}}}`)
+		var got struct {
+			item.Item
+			TextWithheld string `json:"text_withheld"`
+		}
+		if err := json.Unmarshal(res.StructuredContent, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Title != "" || got.CanonicalID != "" || len(got.Tokens) != 0 || got.TextWithheld != textWithheldNoGate {
+			t.Errorf("%s: get_item serves Passthrough text: %s", id, res.StructuredContent)
+		}
+	}
+
+	srv.serveUngatedText = true
+	for id, r := range mcpSearchRowsByID(t, srv) {
+		it, _, _ := srv.store.Get(context.Background(), id)
+		if r.Title != it.Title || r.Title == "" || r.TextWithheld != "" {
+			t.Errorf("%s with the dev opt-in: title %q withheld %q, want %q", id, r.Title, r.TextWithheld, it.Title)
+		}
+	}
+}
+
+func TestDevServeUngatedTextOptIn(t *testing.T) {
+	var logged []string
+	logf := func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)) }
+	t.Setenv(devServeUngatedTextEnv, "")
+	if devServeUngatedText(logf) || len(logged) != 0 {
+		t.Fatalf("unset: opt-in on or logged %v", logged)
+	}
+	t.Setenv(devServeUngatedTextEnv, "1")
+	if !devServeUngatedText(logf) {
+		t.Fatal("NAGUS_DEV_SERVE_UNGATED_TEXT=1 must opt in")
+	}
+	if len(logged) != 1 || !strings.HasPrefix(logged[0], "WARNING: NAGUS_DEV_SERVE_UNGATED_TEXT is set") {
+		t.Fatalf("want one loud WARNING line, got %v", logged)
 	}
 }

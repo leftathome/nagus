@@ -108,6 +108,12 @@ spec:
               value: /demo/browse_search.json
             {{- end }}
             {{- end }}
+            {{- if .Values.demo.enabled }}
+            # The demo has no glovebox and ingests only the bundled fixture:
+            # serve its titles (nagus-rgf). Never set this on a real deployment.
+            - name: NAGUS_DEV_SERVE_UNGATED_TEXT
+              value: "true"
+            {{- end }}
             {{- if .Values.watches }}
             - name: NAGUS_WATCHES
               value: /etc/nagus/watches.json

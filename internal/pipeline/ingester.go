@@ -123,6 +123,13 @@ func (i *Ingester) GatesText() bool {
 	return i.Extractor != nil && i.Store != nil && i.Sanitizer != nil
 }
 
+// VetsText reports whether this source's text is VETTED before an item is
+// stored: GatesText with a real gate, not the in-process Passthrough (which
+// scans nothing; it is what runs when no glovebox is configured, nagus-rgf).
+func (i *Ingester) VetsText() bool {
+	return i.GatesText() && !isPassthrough(i.Sanitizer)
+}
+
 // URLDrops returns the links URLPolicy dropped so far, by reason.
 func (i *Ingester) URLDrops() map[string]int64 {
 	i.urlDropsMu.Lock()

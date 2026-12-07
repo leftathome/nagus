@@ -34,8 +34,12 @@ Core invariants:
     vocabularies), get_item also drops canonical_id and tokens, and the row
     carries `text_withheld: "ungated_source"`. Offer rows' own free text
     (title, body, seller, link) is never served by any tool. Residuals:
-    items stored before the gate went live (nagus-xmp) and deployments with
-    no glovebox configured (Passthrough, nagus-rgf).
+    items stored before the gate went live (nagus-xmp).
+  - **No glovebox configured** (the in-process Passthrough, which scans
+    nothing): every row's text is withheld the same way, with
+    `text_withheld: "no_glovebox_gate"` (owner decision nagus-rgf). Only
+    `NAGUS_DEV_SERVE_UNGATED_TEXT=1` serves it, for local development, with
+    a startup WARNING; never set it on a nagus an agent can reach.
 - The `search_items` interface is read-only. nagus performs no purchases, bids, or
   seller contact; such actions are out of scope and human-gated elsewhere.
 - Third-party API credentials are provided at runtime from Vault and never

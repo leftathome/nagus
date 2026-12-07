@@ -43,6 +43,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (2026-12-06) every surfaced row's link already matched its source's host and
   no offer-only row was surfaced, so no visible change is expected; watch
   `nagus_url_dropped_total` after the deploy.
+- **No glovebox, no text** (nagus-rgf, owner decision 2026-12-07). A nagus with
+  no glovebox gate configured (the in-process Passthrough) now serves every row
+  and item with its text withheld (`text_withheld: "no_glovebox_gate"`).
+  `NAGUS_DEV_SERVE_UNGATED_TEXT=1` restores the old behaviour for local
+  development and logs a startup WARNING. The chart's `demo.enabled` sets it.
+  Production runs the gate and is unaffected.
 
 ## [0.17.3] - 2026-12-06
 

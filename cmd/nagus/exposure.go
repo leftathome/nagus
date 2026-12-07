@@ -11,11 +11,15 @@ package main
 //     (urlPolicyForSource). Ingest already enforces it; checking again here
 //     covers items stored before the policy existed. A failing link is served
 //     empty and counted (nagus_url_dropped_total{stage="serve"}).
-//   - the TEXT: an item whose source does not cross the gate now -- an
-//     OFFER-ONLY source, or a source no longer configured at all -- has its
+//   - the TEXT: an item whose source is not vetted by glovebox now has its
 //     free text withheld: title, canonical id, tokens, and every attribute
-//     that is not a constrained value. The row says so (text_withheld).
-//     Items of gated sources are served exactly as before.
+//     that is not a constrained value. The row says why (text_withheld):
+//     "ungated_source" for an OFFER-ONLY source or one no longer configured,
+//     "no_glovebox_gate" for a source whose sanitizer is the in-process
+//     Passthrough because no glovebox is configured (owner decision
+//     nagus-rgf, 2026-12-07). NAGUS_DEV_SERVE_UNGATED_TEXT=1 serves
+//     Passthrough text, for local development only, with a startup WARNING.
+//     Items of glovebox-gated sources are served exactly as before.
 
 import (
 	"fmt"
@@ -34,6 +38,15 @@ import (
 // textWithheldUngated is the fixed text_withheld value of a row whose source
 // never crossed the glovebox gate.
 const textWithheldUngated = "ungated_source"
+
+// textWithheldNoGate is the text_withheld value of a row whose source crossed
+// only the in-process Passthrough: no glovebox is configured (nagus-rgf).
+const textWithheldNoGate = "no_glovebox_gate"
+
+// devServeUngatedTextEnv opts a deployment WITHOUT glovebox into serving its
+// unvetted listing text. Local development only: never set it on a nagus an
+// agent can reach.
+const devServeUngatedTextEnv = "NAGUS_DEV_SERVE_UNGATED_TEXT"
 
 // Hosts of the platforms whose links nagus builds or receives from an API.
 var (
@@ -84,7 +97,9 @@ func urlPolicyForSource(s SourceConfig) sanitize.URLPolicy {
 
 // exposure is what the read path knows about each configured source.
 type exposure struct {
-	gated    map[string]bool
+	// withheld is, per configured source, why its text is withheld ("" =
+	// served).
+	withheld map[string]string
 	policies map[string]*sanitize.URLPolicy
 }
 
@@ -97,13 +112,21 @@ func countServeURLDrop(reason string) {
 }
 
 // exposureFor derives the source table from the ingesters: a source is known
-// only if an ingester pulls it, gated only if that ingester crosses its
-// Sanitizer before storing an item (pipeline.Ingester.GatesText).
+// only if an ingester pulls it; its text is served only if that ingester
+// crosses a real gate before storing an item (pipeline.Ingester.VetsText), or
+// crosses the Passthrough and the dev opt-in is set.
 func (s *server) exposureFor() exposure {
-	e := exposure{gated: make(map[string]bool, len(s.ingesters)), policies: make(map[string]*sanitize.URLPolicy, len(s.ingesters))}
+	e := exposure{withheld: make(map[string]string, len(s.ingesters)), policies: make(map[string]*sanitize.URLPolicy, len(s.ingesters))}
 	for _, ing := range s.ingesters {
 		id := ing.SourceID()
-		e.gated[id] = ing.GatesText()
+		switch {
+		case ing.VetsText(), ing.GatesText() && s.serveUngatedText:
+			e.withheld[id] = ""
+		case ing.GatesText():
+			e.withheld[id] = textWithheldNoGate
+		default:
+			e.withheld[id] = textWithheldUngated
+		}
 		e.policies[id] = ing.URLPolicy
 	}
 	return e
@@ -132,8 +155,14 @@ func (e exposure) link(sourceID, raw string) string {
 	return u
 }
 
-// withheld reports whether the item's free text must not be served.
-func (e exposure) withheld(sourceID string) bool { return !e.gated[sourceID] }
+// why returns why the item's free text must not be served, "" when it may.
+func (e exposure) why(sourceID string) string {
+	w, known := e.withheld[sourceID]
+	if !known {
+		return textWithheldUngated
+	}
+	return w
+}
 
 // constrainedAttrKeys are the attributes that hold a constrained value -- a
 // number, a date, a flag, or a word from a fixed vocabulary -- and so cannot
@@ -164,10 +193,10 @@ func (s *server) exposeRows(rows []searchRow, items []pipeline.Scored) {
 	for i := range rows {
 		it := items[i].Item
 		rows[i].SourceURL = e.link(it.SourceID, rows[i].SourceURL)
-		if e.withheld(it.SourceID) {
+		if why := e.why(it.SourceID); why != "" {
 			rows[i].Title = ""
 			rows[i].Details = constrainedAttrs(rows[i].Details)
-			rows[i].TextWithheld = textWithheldUngated
+			rows[i].TextWithheld = why
 		}
 	}
 }
@@ -176,10 +205,10 @@ func (s *server) exposeRows(rows []searchRow, items []pipeline.Scored) {
 func (s *server) exposeItem(v *itemView) {
 	e := s.exposureFor()
 	v.SourceURL = e.link(v.SourceID, v.SourceURL)
-	if e.withheld(v.SourceID) {
+	if why := e.why(v.SourceID); why != "" {
 		v.Title, v.CanonicalID, v.Tokens = "", "", nil
 		v.Attributes = constrainedAttrs(v.Attributes)
-		v.TextWithheld = textWithheldUngated
+		v.TextWithheld = why
 	}
 }
 
@@ -211,4 +240,28 @@ func writeURLDropMetrics(w io.Writer, ingesters []*pipeline.Ingester) {
 		c, _ := serveURLDrops.Load(r)
 		fmt.Fprintf(w, "nagus_url_dropped_total{stage=\"serve\",reason=%q} %d\n", r, c.(*atomic.Int64).Load())
 	}
+}
+
+// devServeUngatedText reads the dev opt-in and, when it is set, says loudly
+// what it does.
+func devServeUngatedText(logf func(string, ...any)) bool {
+	if !envBool(devServeUngatedTextEnv) {
+		return false
+	}
+	if logf != nil {
+		logf("WARNING: %s is set: listing text that NO glovebox gate vetted (the in-process Passthrough) is SERVED on /mcp, /search, /item and /watches. Local development only; never on a nagus an agent can reach.", devServeUngatedTextEnv)
+	}
+	return true
+}
+
+// devServeUngatedText reads the dev opt-in and, when it is set, says loudly
+// what it does.
+func devServeUngatedText(logf func(string, ...any)) bool {
+	if !envBool(devServeUngatedTextEnv) {
+		return false
+	}
+	if logf != nil {
+		logf("WARNING: %s is set: listing text that NO glovebox gate vetted (the in-process Passthrough) is SERVED on /mcp, /search, /item and /watches. Local development only; never on a nagus an agent can reach.", devServeUngatedTextEnv)
+	}
+	return true
 }

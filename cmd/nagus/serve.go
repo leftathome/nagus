@@ -61,6 +61,10 @@ type server struct {
 	promo *promo.Metrics
 	// janitor is the deals mailbox janitor (nagus-c0s); nil when off.
 	janitor *imapmail.Janitor
+	// serveUngatedText serves the text of sources that crossed only the
+	// in-process Passthrough (NAGUS_DEV_SERVE_UNGATED_TEXT, local development
+	// only; nagus-rgf). Off: such rows are served with text withheld.
+	serveUngatedText bool
 }
 
 func (s *server) clock() time.Time {
@@ -216,10 +220,11 @@ type searchRow struct {
 	// order ("first_seen", "price_drop"); NewReason is the latest of them.
 	NewReason  string   `json:"new_reason,omitempty"`
 	NewReasons []string `json:"new_reasons,omitempty"`
-	// TextWithheld is set ("ungated_source") when the row's source never
-	// crossed the glovebox gate (an offer-only or no longer configured
-	// source, nagus-7i2): title is empty and details keeps only constrained
-	// values. Absent on every row of a gated source.
+	// TextWithheld is set when the row's text was not vetted by glovebox:
+	// "ungated_source" (an offer-only or no longer configured source,
+	// nagus-7i2) or "no_glovebox_gate" (no glovebox configured, nagus-rgf).
+	// Title is then empty and details keeps only constrained values. Absent
+	// on every row of a glovebox-gated source.
 	TextWithheld string `json:"text_withheld,omitempty"`
 }
 
@@ -489,6 +494,7 @@ func runServe(args []string) error {
 	if opts.promo != nil {
 		srv.promo = opts.promo.metrics
 	}
+	srv.serveUngatedText = devServeUngatedText(logf)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

@@ -71,5 +71,8 @@ func TestIngestDropsLinksThatFailTheURLPolicy(t *testing.T) {
 		if ing.GatesText() != evaluating {
 			t.Errorf("GatesText() = %v for evaluating=%v", ing.GatesText(), evaluating)
 		}
+		if ing.VetsText() {
+			t.Error("VetsText() with the Passthrough (or no sanitizer) must be false: it scans nothing")
+		}
 	}
 }

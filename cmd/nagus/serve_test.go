@@ -34,6 +34,10 @@ func newTestServer(t *testing.T) *server {
 		surfaces:        map[string]*pipeline.Surface{"hdd": category.NewHDDSurface(deps)},
 		store:           st,
 		defaultCategory: "hdd",
+		// The fixture runs without glovebox (Passthrough), as local
+		// development does: tests of everything but the exposure rule opt in
+		// to its text (nagus-rgf; exposure_test.go tests the rule itself).
+		serveUngatedText: true,
 	}
 }
 
