@@ -6,6 +6,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Documentation
+
+- `docs/RELEASE.md`: tag only after the release commit's main pipeline has
+  finished green (the tag and main pipelines share per-arch image legs, so an
+  overlap stamps the tag image with the short sha, nagus-y37), with the API
+  check; merges and tag pushes count as pipeline starts.
+- `CLAUDE.md` repo boundaries match the code: listing connectors and
+  extractors live in nagus; glovebox owns sanitization and personal-feed
+  connectors.
+- Comment drift (nagus-5kv): chart values image comment, source types in
+  `cmd/nagus/config.go`, the Postgres adapter in `internal/store`. No chart
+  version bump: the values.yaml change is a comment only and ships with the
+  next release.
+
 ## [0.17.3] - 2026-12-06
 
 ### Upgrade notes

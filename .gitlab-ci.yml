@@ -11,8 +11,9 @@
 # non-sensitive, project-specific wiring (image name, chart path).
 #
 # GitHub Actions (.github/workflows/) is the downstream public mirror that
-# publishes the SAME image + chart to ghcr.io/leftathome for the HelmRelease to
-# consume; tag/version conventions are kept in sync.
+# publishes public copies of the image + chart to ghcr.io/leftathome; the orac
+# HelmRelease consumes the GitLab registry artifacts built here (docs/RELEASE.md).
+# Tag/version conventions are kept in sync.
 
 include:
   - project: 'homelab/ci-templates'

@@ -23,14 +23,40 @@ nagus follows [Semantic Versioning](https://semver.org). A release is a git tag
 4. Commit (`chore(release): vX.Y.Z`) on a release branch and open an MR. It
    gets an independent review that fact-checks the release notes against the
    merged code; the operator merges it.
-5. Tag the merge commit and push the tag:
+5. Wait until the merge commit's **main** pipeline has FINISHED green, then
+   tag it. Do not tag while that pipeline is running or pending: the main and
+   tag pipelines of one commit both write the per-arch image legs
+   `:<short-sha>-amd64` / `:<short-sha>-arm64` (homelab/ci-templates), and the
+   tag pipeline's manifest job indexes `:X.Y.Z` from those legs. A main
+   pipeline still building them overwrites the tag's legs, so the published
+   `:X.Y.Z` image reports the short sha instead of `vX.Y.Z` (v0.17.2 shipped
+   reporting `781e1a71`, nagus-y37). Code and digests are still the tested
+   ones; only the stamped version is wrong, and a published tag image is not
+   rebuilt to fix the string.
 
    ```
-   git tag vX.Y.Z
+   git fetch origin
+   M=$(git rev-parse origin/main); git log -1 --format='%H %s' $M   # must be the release MR's merge commit
+   TOK=$(glab config get token --host gitlab.orac.local)
+   curl -sk -H "PRIVATE-TOKEN: $TOK" \
+     "https://gitlab.orac.local/api/v4/projects/67/pipelines?ref=main&sha=$M" \
+     | python3 -c 'import json,sys;[print(p["id"],p["status"]) for p in json.load(sys.stdin)]'
+   # proceed only when this prints the pipeline with status "success"
+   git tag vX.Y.Z $M
    git push origin vX.Y.Z
    ```
 
    Use the `v` prefix -- the GitHub image/release workflows trigger on `v*`.
+
+   Merging the release MR and pushing the tag each START a pipeline, and the
+   homelab CI runs one pipeline at a time cluster-wide (the amd64 node is
+   shared and IO-bound). Treat the merge and the tag push like any other
+   pipeline start: take the CI slot before each, and do not push the tag until
+   the main pipeline has released it. The tag pipeline then runs alone.
+
+   The robust fix -- tag pipelines writing their own leg tags (`:X.Y.Z-amd64`)
+   and indexing those -- belongs in homelab/ci-templates (nagus-y37). Until
+   it lands, this ordering is what keeps the tag image stamped correctly.
 
 ## What the tag builds
 

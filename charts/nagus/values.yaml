@@ -1,9 +1,10 @@
 # Default values for the nagus chart. See charts/nagus/README-esque NOTES.txt.
 
 image:
-  # Deployable image published to GHCR by the GitHub mirror (same convention as
-  # glovebox). The GitLab pipeline also builds to the in-cluster registry for
-  # dev/test; the HelmRelease consumes the GHCR image.
+  # Default: the public image the GitHub mirror publishes to GHCR. The orac
+  # deployment does NOT use it: its HelmRelease overrides this with the GitLab
+  # registry (registry.orac.local/agentic/nagus/nagus) and takes the chart from
+  # oci://registry.orac.local/agentic/nagus/charts (docs/RELEASE.md).
   repository: ghcr.io/leftathome/nagus
   # tag defaults to .Chart.appVersion when empty.
   tag: ""
