@@ -533,7 +533,9 @@ does not start it. Metrics (bounded labels):
   (gauges): the last completed poll's messages handled (any outcome) and
   offers produced after dedupe. `messages > 0` with `offers == 0` for a day
   means the retailer's mail yields nothing (Total Wine, 2026-11-15 on, ran
-  so for three weeks unnoticed).
+  so for three weeks unnoticed). The chart alert `NagusPromoSourceNoOffers`
+  fires when a source had mail in every poll of `alerts.promo.window` (24h)
+  and no offer in any.
 
 Message outcomes are counted per poll (a cached message counts `cached` on
 every re-poll); image stages and drops once per image per message; the

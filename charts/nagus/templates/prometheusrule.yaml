@@ -107,4 +107,26 @@ spec:
           annotations:
             summary: "a deal submission claimed an allowlisted sender without a DKIM pass"
             description: "Either a spoof attempt on the deals mailbox, or a household sender's domain stopped DKIM-signing and its deals are being dropped. The nagus log line 'REJECTED a message claiming to be from' names the address and domain."
+    # Retailer promo mail (promo-vision-v1). The gauges exist only for
+    # configured promo sources. nagus-bpn: promo-totalwine read every one of
+    # its messages for three weeks and produced no offer, and nothing fired.
+    # A source that had mail in EVERY completed poll of the window and no
+    # offer in ANY of them is broken (an allowlist, a placeholder image, a
+    # prompt), not quiet: a quiet retailer has no mail. After a restart the
+    # gauges read 0 until the first poll, so this cannot fire before one full
+    # window has passed.
+    - name: nagus.promo
+      interval: 5m
+      rules:
+        - alert: NagusPromoSourceNoOffers
+          expr: |
+            min by (namespace, source) (min_over_time(nagus_promo_last_poll_messages{namespace="{{ $ns }}"}[{{ .Values.alerts.promo.window }}])) > 0
+            and on (namespace, source)
+            max by (namespace, source) (max_over_time(nagus_promo_last_poll_offers{namespace="{{ $ns }}"}[{{ .Values.alerts.promo.window }}])) == 0
+          for: {{ .Values.alerts.promo.for }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "promo source {{ "{{ $labels.source }}" }} reads mail but has produced no offer in {{ .Values.alerts.promo.window }}"
+            description: "Each processed message's nagus log line ('promo <source>: message ...') gives its drops, rejected_hosts (image hosts not in the profile's imageHosts) and small (decoded sizes of images too small to read). See docs/design/2026-10-16-promo-vision.md, Observability."
 {{- end }}

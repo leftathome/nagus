@@ -14,6 +14,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   poll produced 0 offers` log line per episode (`offers again` when it ends;
   a poll that deferred reads does not start one). Total Wine had produced 0
   offers from every message since 2026-11-15 with nothing to alert on.
+- Chart: PrometheusRule group `nagus.promo`, alert
+  `NagusPromoSourceNoOffers` (warning): a promo source with mail in every
+  poll of `alerts.promo.window` (default 24h) and no offer in any of them,
+  for `alerts.promo.for` (default 1h).
 - The per-message promo log line carries `rejected_hosts={host=n}` (the hosts
   of images refused as `image_host_not_allowed`: host only, at most 4 names,
   the rest as `(other)`) and `small=[WxH]` (the decoded size of each image

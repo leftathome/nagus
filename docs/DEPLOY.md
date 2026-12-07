@@ -147,7 +147,9 @@ A source whose mail yields nothing is visible: the gauges
 `nagus_promo_last_poll_messages{source}` and
 `nagus_promo_last_poll_offers{source}` (alert on messages > 0 with offers ==
 0 over a day), and a once-per-episode `WARNING: N message(s) this poll
-produced 0 offers` log line. Each processed message's log line names the
+produced 0 offers` log line. The chart's `NagusPromoSourceNoOffers` alert
+(values `alerts.promo.window`, default 24h, and `alerts.promo.for`, default
+1h) fires on that state. Each processed message's log line names the
 image hosts it refused (`rejected_hosts`, hosts only) and the decoded size of
 each image refused as too small (`small`).
 
