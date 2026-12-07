@@ -125,6 +125,10 @@ type Fetcher struct {
 type FetchError struct {
 	Reason    string
 	Temporary bool
+	// Width and Height are the decoded size of an image refused as too
+	// small (0 when it did not decode): a 1x1 placeholder and a 600x50
+	// banner strip are different problems (nagus-bpn).
+	Width, Height int
 }
 
 func (e *FetchError) Error() string { return "promo: image fetch: " + e.Reason }
@@ -231,11 +235,12 @@ func (f *Fetcher) fetchOnce(ctx context.Context, u *url.URL, hosts []string) (Im
 		if sniffed := http.DetectContentType(b); !slices.Contains(imageTypes, sniffed) {
 			return Image{}, &FetchError{Reason: DropNotImage}
 		}
-		if len(b) < MinImageBytes {
-			return Image{}, &FetchError{Reason: DropSmallImage}
+		cfg, _, derr := image.DecodeConfig(bytes.NewReader(b))
+		if derr != nil {
+			cfg.Width, cfg.Height = 0, 0
 		}
-		if cfg, _, err := image.DecodeConfig(bytes.NewReader(b)); err == nil && (cfg.Width < 80 || cfg.Height < 80) {
-			return Image{}, &FetchError{Reason: DropSmallImage}
+		if len(b) < MinImageBytes || derr == nil && (cfg.Width < 80 || cfg.Height < 80) {
+			return Image{}, &FetchError{Reason: DropSmallImage, Width: cfg.Width, Height: cfg.Height}
 		}
 		return Image{Bytes: b, ContentType: http.DetectContentType(b)}, nil
 	}

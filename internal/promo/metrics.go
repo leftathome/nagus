@@ -65,6 +65,9 @@ type Metrics struct {
 	messages map[[2]string]int64
 	images   map[[2]string]int64
 	drops    map[[2]string]int64
+	// last is each source's last completed poll: messages handled, offers
+	// produced.
+	last map[string][2]int64
 	// ingestSeen counts an ingest-side drop once per (source, key): every
 	// poll re-ingests the same cached products.
 	ingestSeen map[string]time.Time
@@ -76,7 +79,7 @@ type Metrics struct {
 // NewMetrics returns empty counters reporting budget.
 func NewMetrics(budget *Budget, enabled bool) *Metrics {
 	return &Metrics{
-		messages: map[[2]string]int64{}, images: map[[2]string]int64{}, drops: map[[2]string]int64{},
+		messages: map[[2]string]int64{}, images: map[[2]string]int64{}, drops: map[[2]string]int64{}, last: map[string][2]int64{},
 		ingestSeen: map[string]time.Time{}, budget: budget, enabled: enabled, Now: time.Now,
 	}
 }
@@ -106,6 +109,20 @@ func (m *Metrics) drop(source, reason string, n int) {
 	m.mu.Lock()
 	m.drops[[2]string{source, reason}] += int64(n)
 	m.mu.Unlock()
+}
+
+func (m *Metrics) lastPoll(source string, messages, offers int) {
+	m.mu.Lock()
+	m.last[source] = [2]int64{int64(messages), int64(offers)}
+	m.mu.Unlock()
+}
+
+// LastPoll returns a source's last completed poll: messages, offers.
+func (m *Metrics) LastPoll(source string) (messages, offers int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l := m.last[source]
+	return l[0], l[1]
 }
 
 // Drops returns a source's drop count for a reason (tests, logs).
@@ -211,6 +228,16 @@ func (m *Metrics) render(w *bytes.Buffer) {
 		for _, r := range DropReasons {
 			fmt.Fprintf(w, "nagus_promo_drops_total{source=%q,reason=%q} %d\n", s, r, m.drops[[2]string{s, r}])
 		}
+	}
+	fmt.Fprintf(w, "# HELP nagus_promo_last_poll_messages Messages from a promo source's senders handled in its last completed poll (any outcome).\n")
+	fmt.Fprintf(w, "# TYPE nagus_promo_last_poll_messages gauge\n")
+	for _, s := range m.sources {
+		fmt.Fprintf(w, "nagus_promo_last_poll_messages{source=%q} %d\n", s, m.last[s][0])
+	}
+	fmt.Fprintf(w, "# HELP nagus_promo_last_poll_offers Offers a promo source's last completed poll produced (after dedupe); 0 with messages > 0 means its mail yields nothing.\n")
+	fmt.Fprintf(w, "# TYPE nagus_promo_last_poll_offers gauge\n")
+	for _, s := range m.sources {
+		fmt.Fprintf(w, "nagus_promo_last_poll_offers{source=%q} %d\n", s, m.last[s][1])
 	}
 	if m.budget == nil {
 		return

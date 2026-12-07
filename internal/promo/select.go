@@ -38,6 +38,39 @@ type Selection struct {
 	Seen       int
 	Candidates []Candidate
 	Skipped    map[string]int // reason -> count
+	// RejectedHosts counts the images refused for their host, by host (only
+	// the host, never the URL), at most MaxLoggedHosts distinct names; the
+	// rest are counted under OtherHost. It tells an operator which host to
+	// look at when a profile's imageHosts may be stale (nagus-bpn).
+	RejectedHosts map[string]int
+}
+
+// MaxLoggedHosts bounds the distinct hosts a Selection reports.
+const MaxLoggedHosts = 4
+
+// OtherHost stands for a host past MaxLoggedHosts or one that is not a
+// plain DNS name.
+const OtherHost = "(other)"
+
+var plainHost = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$`)
+
+func (s *Selection) rejectHost(host string) {
+	if s.RejectedHosts == nil {
+		s.RejectedHosts = map[string]int{}
+	}
+	if !plainHost.MatchString(host) {
+		host = OtherHost
+	}
+	if _, ok := s.RejectedHosts[host]; !ok && host != OtherHost {
+		named := len(s.RejectedHosts)
+		if _, other := s.RejectedHosts[OtherHost]; other {
+			named--
+		}
+		if named >= MaxLoggedHosts {
+			host = OtherHost
+		}
+	}
+	s.RejectedHosts[host]++
 }
 
 func (s *Selection) skip(reason string) {
@@ -125,6 +158,11 @@ func SelectImages(doc string, p *Profile) Selection {
 				sel.Seen++
 				if c, why := candidate(n, href, p); why != "" {
 					sel.skip(why)
+					if why == SkipImageHost {
+						if u, ok := upgradeURL(attr(n, "src")); ok {
+							sel.rejectHost(u.Host)
+						}
+					}
 				} else if seen[c.Src] {
 					sel.skip(SkipDuplicate)
 				} else {

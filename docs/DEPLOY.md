@@ -143,6 +143,14 @@ render `NAGUS_VISION_*`. nagus fetches images from the profiles' image CDNs
 and follows tracked links once (egress to those hosts and the retailers'
 redirectors); it never stores a tracked URL.
 
+A source whose mail yields nothing is visible: the gauges
+`nagus_promo_last_poll_messages{source}` and
+`nagus_promo_last_poll_offers{source}` (alert on messages > 0 with offers ==
+0 over a day), and a once-per-episode `WARNING: N message(s) this poll
+produced 0 offers` log line. Each processed message's log line names the
+image hosts it refused (`rejected_hosts`, hosts only) and the decoded size of
+each image refused as too small (`small`).
+
 The demo path (`demo.enabled=true`) needs no secrets at all.
 
 ## eBay API call budget
