@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: Helm charts are published by tag pipelines only, in GitLab (`chart`
+  job) and the GitHub mirror (`ci.yml` helm job). Main pipelines re-pushed
+  the last released chart version with unreleased content, and prod, which
+  pins that version, followed the new digest (nagus-9q5).
+
 ### Documentation
 
 - `docs/RELEASE.md`: tag only after the release commit's main pipeline has

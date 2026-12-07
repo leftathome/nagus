@@ -393,13 +393,24 @@ build:
 # ---------------------------------------------------------------------------
 # chart -- package + push charts/nagus as an OCI artifact. On a tag the template
 # stamps chart version/appVersion from the tag.
+#
+# TAGS ONLY (nagus-9q5), unlike the image jobs. On main, .helm-push packages
+# Chart.yaml's version -- the LAST RELEASE's number right after a release -- and
+# pushes it over the released chart: tag pipeline 5200 published 0.17.3 as
+# sha256:ab912cc7, main pipeline 5206 re-pushed 0.17.3 as sha256:b6696ec, and
+# prod (which pins 0.17.3) deployed the new digest. Flux follows a digest
+# change on a pinned version, so any merge touching charts/ reached prod
+# unreleased. A chart reaches the registry only through a release tag.
 # ---------------------------------------------------------------------------
 chart:
   tags: [cluster]
   extends: .helm-push
   stage: chart
   needs: ["build"]
-  rules: *build_rules
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"'
+      when: never
+    - if: '$CI_COMMIT_TAG'
   variables:
     CHART_PATH: charts/nagus
 

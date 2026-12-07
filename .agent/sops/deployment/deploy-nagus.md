@@ -14,7 +14,9 @@ git push origin <branch>   # then open an MR on gitlab.orac.local agentic/nagus
 ```
 
 The MR pipeline runs `lint`, `test` (with a Postgres service) and `vulncheck`.
-The image and chart are NOT built for an MR, only on `main` and on tags.
+The image and chart are NOT built for an MR. The image is built on `main` and on
+tags; the chart is published ONLY on tags (nagus-9q5: a `main` chart push
+overwrote the released version prod pins).
 GitLab push-mirrors protected branches (`main`) and tags to GitHub, so there
 is no need to push to the `github` remote by hand.
 

@@ -11,15 +11,20 @@ nagus follows [Semantic Versioning](https://semver.org). A release is a git tag
 2. Update `CHANGELOG.md` -- move the pending notes under a new `## [X.Y.Z]`
    heading with the date.
 3. Bump `charts/nagus/Chart.yaml` `version` **and** `appVersion` to `X.Y.Z`
-   (on a tag the pipelines stamp the chart from the tag anyway, but keep the
-   committed values in sync so a plain `main` build publishes the right number).
+   (on a tag the pipelines stamp the chart from the tag anyway; keep the
+   committed values in sync so the source says what was released).
    **`X.Y.Z` must be greater than the chart `version` already on `main`**: MRs
    between releases bump the chart (new values, templates), and the tag
    pipeline publishes chart `X.Y.Z`, so a lower release number would publish a
    chart below one already deployed and later collide with an existing chart
    version. (0.17.0 re-synced the two after 0.5.1 / chart 0.16.0 drifted.)
-   Corollary: after a release, `main` pushes republish chart `X.Y.Z`, so the
-   next MR that changes the chart must also bump its `version`.
+   Charts are published ONLY by tag pipelines (GitLab `chart` job and the
+   GitHub `ci.yml` helm job, nagus-9q5). Before that, every `main` pipeline
+   re-pushed chart `X.Y.Z` -- the last release's number -- over the released
+   chart, and prod, which pins `X.Y.Z`, deployed the new digest (0.17.3:
+   tag pipeline 5200 pushed `sha256:ab912cc7`, main pipeline 5206 replaced it
+   with `sha256:b6696ec`). A chart change merged to `main` now reaches the
+   registry only with the next release.
 4. Commit (`chore(release): vX.Y.Z`) on a release branch and open an MR. It
    gets an independent review that fact-checks the release notes against the
    merged code; the operator merges it.
@@ -67,7 +72,7 @@ nagus follows [Semantic Versioning](https://semver.org). A release is a git tag
 | `test` | `lint` and vet + `-race` tests (Postgres service) in parallel |
 | `vulncheck` | govulncheck |
 | `build` | kaniko amd64 + arm64 legs and a multi-arch index -> `registry.orac.local/agentic/nagus/nagus:X.Y.Z` (no `v`) |
-| `chart` | `charts/nagus` -> `oci://registry.orac.local/agentic/nagus/charts/nagus:X.Y.Z`, version stamped from the tag |
+| `chart` | `charts/nagus` -> `oci://registry.orac.local/agentic/nagus/charts/nagus:X.Y.Z`, version stamped from the tag. Tag pipelines only: `main` pipelines publish no chart |
 | `release` | a GitLab Release for the tag (`allow_failure` while the runner image does not trust the orac CA) |
 
 These are the artifacts prod deploys: the orac HelmRelease takes the chart
