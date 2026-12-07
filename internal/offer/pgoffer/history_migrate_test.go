@@ -1,7 +1,6 @@
 package pgoffer
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -17,7 +16,7 @@ import (
 // pre-column 0 read as first_seen) before the change itself.
 func TestMigrationAddsPriceHistoryWithoutSeeding(t *testing.T) {
 	dsn := pgtest.DSN(t, "pgoffer_migrate_history")
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := pgtest.Context(t)
 	defer cancel()
 	raw, err := pgxpool.New(ctx, dsn)
 	if err != nil {

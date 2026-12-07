@@ -18,7 +18,7 @@ import (
 // the retention DELETE blocked on a lock, then commits.
 func TestRetentionDeletesHistoryCommittedWhileItWaited(t *testing.T) {
 	dsn := pgtest.DSN(t, "pgoffer_retention_race")
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := pgtest.Context(t)
 	defer cancel()
 	s, err := New(ctx, dsn)
 	if err != nil {

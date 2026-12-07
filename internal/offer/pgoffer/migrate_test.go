@@ -1,7 +1,6 @@
 package pgoffer
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -35,7 +34,7 @@ func TestMigrationAddsResolutionToExistingTable(t *testing.T) {
 	// A database private to this package (nagus-0wj): packages run in
 	// parallel and must not truncate each other's tables.
 	dsn := pgtest.DSN(t, "pgoffer_migrate")
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := pgtest.Context(t)
 	defer cancel()
 
 	raw, err := pgxpool.New(ctx, dsn)
@@ -92,7 +91,7 @@ VALUES ('timed-1', 'shopify:old', 't1', 'A timed drive', 4000, 17400000000000000
 
 func TestMigrationBackfillsPriceChangedAt(t *testing.T) {
 	dsn := pgtest.DSN(t, "pgoffer_migrate_timing")
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := pgtest.Context(t)
 	defer cancel()
 
 	raw, err := pgxpool.New(ctx, dsn)
@@ -150,7 +149,7 @@ func TestMigrationBackfillsPriceChangedAt(t *testing.T) {
 // size that does not divide the count, every row filled exactly once.
 func TestBackfillCrossesBatches(t *testing.T) {
 	dsn := pgtest.DSN(t, "pgoffer_backfill_batches")
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := pgtest.Context(t)
 	defer cancel()
 	raw, err := pgxpool.New(ctx, dsn)
 	if err != nil {

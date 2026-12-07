@@ -1,9 +1,7 @@
 package pgoffer
 
 import (
-	"context"
 	"testing"
-	"time"
 
 	"github.com/leftathome/nagus/internal/offer"
 	"github.com/leftathome/nagus/internal/offer/offerstoretest"
@@ -22,7 +20,7 @@ func TestPostgresOfferStoreSatisfiesTheContract(t *testing.T) {
 	// adds nothing; running it (and TRUNCATE, the same lock) before every case
 	// meant any lingering reader stalled setup to its deadline in CI (nagus-0wj,
 	// pipeline #2672). Cases are isolated with DELETE, which readers never block.
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := pgtest.Context(t)
 	s, err := New(ctx, dsn)
 	cancel()
 	if err != nil {
@@ -31,7 +29,7 @@ func TestPostgresOfferStoreSatisfiesTheContract(t *testing.T) {
 	}
 	t.Cleanup(s.Close)
 	offerstoretest.Run(t, func(t *testing.T) offer.Store {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := pgtest.Context(t)
 		defer cancel()
 		if _, err := s.pool.Exec(ctx, `DELETE FROM offers; DELETE FROM offer_price_history; DELETE FROM promo_messages; DELETE FROM promo_readings; DELETE FROM vision_usage; DELETE FROM held_listings; DELETE FROM mail_auth_passes`); err != nil {
 			pgtest.LogActivity(t, dsn)
