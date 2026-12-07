@@ -47,6 +47,10 @@ type IngestResult struct {
 	OffersRecorded int // listings written to the offer store this run
 	OffersExpired  int // offers marked expired (RETAINED, not deleted)
 	OffersPurged   int // offers DELETED by the source's retention policy
+
+	// URLsDropped counts listings whose link failed the source's URL policy
+	// this run (nagus-7i2); they were kept without a link.
+	URLsDropped int
 }
 
 // Scored is one surfaced item with its deal signal and score.

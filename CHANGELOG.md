@@ -27,6 +27,23 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   version bump: the values.yaml change is a comment only and ships with the
   next release.
 
+### Security
+
+- **Listing links are vetted, and ungated text is withheld from agents**
+  (nagus-7i2). A link must be plain `https` on a host its source serves (the
+  configured store host, or the platform's hosts, or a promo profile's product
+  hosts; deal submissions keep any public host), with no userinfo, no port but
+  443, no IP literal, printable ASCII, at most 2048 characters. A failing link
+  is dropped before the offer and item are stored (the listing is kept) and
+  again at serve time, and counted in the new `nagus_url_dropped_total`
+  metric. Rows and items from a source that does not cross the glovebox gate
+  (offer-only, or no longer configured) are served without free text (title,
+  canonical id, tokens, free-text attributes) and say `text_withheld:
+  "ungated_source"`. Gated sources are served exactly as before. In production
+  (2026-12-06) every surfaced row's link already matched its source's host and
+  no offer-only row was surfaced, so no visible change is expected; watch
+  `nagus_url_dropped_total` after the deploy.
+
 ## [0.17.3] - 2026-12-06
 
 ### Upgrade notes

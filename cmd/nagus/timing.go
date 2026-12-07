@@ -189,6 +189,7 @@ func (s *server) timingFor(sm offer.Summary) *OfferTiming {
 // offer layer) get a single batched lookup here.
 func (s *server) rowsFor(ctx context.Context, items []pipeline.Scored) []searchRow {
 	rows := scoredItemsToRows(items)
+	s.exposeRows(rows, items)
 	sums := make(map[string]offer.Summary, len(items))
 	for _, sc := range items {
 		if sc.Offer != nil {

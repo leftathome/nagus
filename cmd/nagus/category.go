@@ -440,8 +440,24 @@ func retentionForSource(s SourceConfig) (staleAfter time.Duration, ret offer.Ret
 	}
 }
 
-// buildIngester builds the ingest unit for one source (connector by type, bundle by category).
+// buildIngester builds the ingest unit for one source (connector by type,
+// bundle by category) and sets the source's URL policy on it (nagus-7i2), on
+// evaluating and offer-only ingesters alike.
 func buildIngester(s SourceConfig, cc CategoryConfig, st store.Store, o categoryOpts) (*pipeline.Ingester, error) {
+	ing, err := buildSourceIngester(s, cc, st, o)
+	if err != nil {
+		return nil, err
+	}
+	pol := urlPolicyForSource(s)
+	if len(pol.Hosts) == 0 && !anyHostSource(s) && o.logf != nil {
+		o.logf("source %q: no host to pin its links to (no baseUrl?); links are checked structurally only", s.Name)
+	}
+	ing.URLPolicy = &pol
+	return ing, nil
+}
+
+// buildSourceIngester is buildIngester without the URL policy.
+func buildSourceIngester(s SourceConfig, cc CategoryConfig, st store.Store, o categoryOpts) (*pipeline.Ingester, error) {
 	conn, err := buildConnectorForSource(s, cc, o)
 	if err != nil {
 		return nil, err

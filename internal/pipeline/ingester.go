@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/leftathome/nagus/internal/listing"
@@ -73,6 +76,13 @@ type Ingester struct {
 	// keeps its structured hint. Needs an evaluating ingester (a Sanitizer).
 	NameHintProducer string
 
+	// URLPolicy, when set, vets every listing's link BEFORE it is stored as
+	// an offer or crosses the gate (nagus-7i2): a link that is not plain https
+	// on one of the source's hosts is dropped (the listing is kept, without a
+	// link) and counted in IngestResult.URLsDropped and URLDrops. nil keeps
+	// links unchecked (tests and library use; cmd/nagus always sets one).
+	URLPolicy *sanitize.URLPolicy
+
 	// StaleAfter, when > 0, enables a post-ingest freshness purge of this
 	// source's items older than the window (eBay License 8.1(b)). 0 disables it.
 	StaleAfter time.Duration
@@ -98,6 +108,77 @@ type Ingester struct {
 	// content drop once more: a single burst, by design.
 	droppedMu sync.Mutex
 	dropped   map[string]string
+
+	// urlDrops counts links URLPolicy dropped, by reason, over the process
+	// lifetime (nagus_url_dropped_total).
+	urlDropsMu sync.Mutex
+	urlDrops   map[string]*atomic.Int64
+}
+
+// GatesText reports whether this source's listings cross its Sanitizer before
+// any item is stored from them: an evaluating ingester (an Extractor and a
+// Store) with a Sanitizer. An OFFER-ONLY source (nagus-7yq) does not: its
+// seller text is never vetted, so nothing it says may reach an agent.
+func (i *Ingester) GatesText() bool {
+	return i.Extractor != nil && i.Store != nil && i.Sanitizer != nil
+}
+
+// URLDrops returns the links URLPolicy dropped so far, by reason.
+func (i *Ingester) URLDrops() map[string]int64 {
+	i.urlDropsMu.Lock()
+	defer i.urlDropsMu.Unlock()
+	out := make(map[string]int64, len(i.urlDrops))
+	for k, v := range i.urlDrops {
+		out[k] = v.Load()
+	}
+	return out
+}
+
+func (i *Ingester) countURLDrop(reason string) {
+	i.urlDropsMu.Lock()
+	if i.urlDrops == nil {
+		i.urlDrops = map[string]*atomic.Int64{}
+	}
+	c, ok := i.urlDrops[reason]
+	if !ok {
+		c = &atomic.Int64{}
+		i.urlDrops[reason] = c
+	}
+	i.urlDropsMu.Unlock()
+	c.Add(1)
+}
+
+// vetURL applies URLPolicy to one listing in place, counting a drop.
+func (i *Ingester) vetURL(r *listing.Raw, res *IngestResult, why map[string]int) {
+	if i.URLPolicy == nil {
+		return
+	}
+	u, reason := i.URLPolicy.Check(r.SourceURL)
+	if reason == "" {
+		return
+	}
+	r.SourceURL = u
+	res.URLsDropped++
+	why[reason]++
+	i.countURLDrop(reason)
+}
+
+// logURLDrops writes one line per pass that dropped links: the reasons and
+// counts, never the links (untrusted text).
+func (i *Ingester) logURLDrops(n int, why map[string]int) {
+	if n == 0 {
+		return
+	}
+	reasons := make([]string, 0, len(why))
+	for k := range why {
+		reasons = append(reasons, k)
+	}
+	sort.Strings(reasons)
+	parts := make([]string, 0, len(reasons))
+	for _, k := range reasons {
+		parts = append(parts, k+"="+strconv.Itoa(why[k]))
+	}
+	i.logf("ingest: %s dropped %d listing link(s) that failed the URL policy (%s); the listings are kept without a link", i.Connector.SourceID(), n, strings.Join(parts, " "))
 }
 
 // contentVerdict reports whether a drop is a verdict on the listing itself,
@@ -173,6 +254,8 @@ func (i *Ingester) Ingest(ctx context.Context) (IngestResult, error) {
 	i.droppedMu.Unlock()
 	nextDropped := map[string]string{}
 	seen := make(map[string]bool, len(raws))
+	urlWhy := map[string]int{}
+	defer func() { i.logURLDrops(res.URLsDropped, urlWhy) }()
 	defer func() {
 		// A truncated walk did not reach every listing: keep what the last
 		// pass knew about the ones it missed, or they are logged again as
@@ -190,6 +273,9 @@ func (i *Ingester) Ingest(ctx context.Context) (IngestResult, error) {
 	}()
 	for _, r := range raws {
 		seen[r.SourceKey] = true
+		// The link is vetted before anything stores or gates the listing, so
+		// a rejected link reaches neither the offer nor the item.
+		i.vetURL(&r, &res, urlWhy)
 		// The gate runs FIRST for every evaluating source: NO product hint --
 		// structured (brand/mpn/gtin/model), name or text -- reaches quark
 		// unless glovebox passed the listing (nagus-voe; rule: glovebox vets

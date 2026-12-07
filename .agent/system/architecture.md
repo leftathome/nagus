@@ -96,6 +96,14 @@ hints (brand, MPN, GTIN, model, text) are stored with `offers.hint_vetted`, set
 only when glovebox passed the listing, and only vetted hints are sent to quark
 (nagus-voe). An offer-only source records no hint.
 
+The gate classifies title, body and aspect values, not the link. Links are
+vetted structurally instead (`sanitize.URLPolicy`, nagus-7i2): each ingester
+carries its source's policy (`urlPolicyForSource`, cmd/nagus/exposure.go) and
+drops a failing link before the offer or item is written. The read path
+re-checks links and withholds the free text of any item whose source does not
+gate text now (`pipeline.Ingester.GatesText`): see cmd/nagus/exposure.go. The
+check is per SOURCE; a per-item verdict is nagus-xmp.
+
 ## Sources
 
 Connectors live in `internal/connector/` (in this repo, not in glovebox). A
