@@ -121,3 +121,44 @@ func LogActivity(t testing.TB, dsn string) {
 		t.Logf("pgtest: pid=%d state=%s wait=%s/%s blocked_by=%s query=%q", pid, state, waitType, wait, blockers, query)
 	}
 }
+
+// Setup budgets. CI's amd64 node is sometimes IO-saturated; a fixed 30s
+// deadline around New (the whole schema setup) then failed on a main pipeline
+// whose tree had passed its MR pipeline (nagus-63t, pipeline #5195). Setup has
+// no latency requirement of its own, so it gets the test's whole budget, minus
+// a margin that lets it fail with a message (and LogActivity) before go test
+// panics the binary.
+const (
+	// DeadlineMargin is kept back from t.Deadline() for reporting.
+	DeadlineMargin = 30 * time.Second
+	// FallbackBudget applies when the test binary has no deadline
+	// (go test -timeout 0).
+	FallbackBudget = 10 * time.Minute
+)
+
+// deadliner is the part of *testing.T that Context needs (testing.TB does not
+// declare Deadline).
+type deadliner interface {
+	Deadline() (time.Time, bool)
+}
+
+// Context returns a context for Postgres test setup and statements that bounds
+// only a hung test, not a slow machine: it ends DeadlineMargin before the
+// test's deadline, or after FallbackBudget when there is none. Use a fixed
+// timeout only where an assertion is about latency, and say why next to it.
+func Context(t deadliner) (context.Context, context.CancelFunc) {
+	return contextUntil(t, time.Now())
+}
+
+func contextUntil(t deadliner, now time.Time) (context.Context, context.CancelFunc) {
+	end := now.Add(FallbackBudget)
+	if d, ok := t.Deadline(); ok {
+		end = d.Add(-DeadlineMargin)
+		// A deadline closer than the margin still gets a little time rather
+		// than an already-expired context.
+		if minEnd := now.Add(DeadlineMargin / 2); end.Before(minEnd) {
+			end = minEnd
+		}
+	}
+	return context.WithDeadline(context.Background(), end)
+}

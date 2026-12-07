@@ -29,7 +29,7 @@ func newTestStore(t *testing.T) *Store {
 	sharedMu.Lock()
 	defer sharedMu.Unlock()
 	if shared == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := pgtest.Context(t)
 		s, err := New(ctx, dsn)
 		cancel()
 		if err != nil {
@@ -38,7 +38,7 @@ func newTestStore(t *testing.T) *Store {
 		}
 		shared = s // closed when the test binary exits
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := pgtest.Context(t)
 	defer cancel()
 	if _, err := shared.pool.Exec(ctx, "DELETE FROM items"); err != nil {
 		pgtest.LogActivity(t, dsn)

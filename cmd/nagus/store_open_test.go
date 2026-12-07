@@ -274,6 +274,7 @@ func TestOpenPostgresUnreachableSurfacesError(t *testing.T) {
 	*sf.pgHost = "127.0.0.1"
 	*sf.pgPort = "1" // reserved/unassigned port: connection must fail fast-ish
 
+	// Tight on purpose: the assertion is that a refused port fails fast, not that setup completes (nagus-63t).
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -295,6 +296,7 @@ func TestOpenOffersPostgresBadDSNSurfacesError(t *testing.T) {
 	*sf.pgHost = "127.0.0.1"
 	*sf.pgPort = "1" // reserved/unassigned port: connection must fail fast-ish
 
+	// Tight on purpose: the assertion is that a refused port fails fast, not that setup completes (nagus-63t).
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 

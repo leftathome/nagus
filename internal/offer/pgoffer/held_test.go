@@ -12,7 +12,7 @@ import (
 func heldFixture(t *testing.T) (context.Context, *Store, offer.Retention, time.Time) {
 	t.Helper()
 	dsn := pgtest.DSN(t, "pgoffer_held")
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := pgtest.Context(t)
 	t.Cleanup(cancel)
 	s, err := New(ctx, dsn)
 	if err != nil {
