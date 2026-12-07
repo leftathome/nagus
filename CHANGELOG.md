@@ -6,6 +6,24 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Promo sources report a poll that reads mail but yields no offer
+  (nagus-bpn): gauges `nagus_promo_last_poll_messages{source}` and
+  `nagus_promo_last_poll_offers{source}`, and one `WARNING: N message(s) this
+  poll produced 0 offers` log line per episode (`offers again` when it ends;
+  a poll that deferred reads does not start one). Total Wine had produced 0
+  offers from every message since 2026-11-15 with nothing to alert on.
+- Chart: PrometheusRule group `nagus.promo`, alert
+  `NagusPromoSourceNoOffers` (warning): a promo source with mail in every
+  poll of `alerts.promo.window` (default 24h) and no offer in any of them,
+  for `alerts.promo.for` (default 1h).
+- The per-message promo log line carries `rejected_hosts={host=n}` (the hosts
+  of images refused as `image_host_not_allowed`: host only, at most 4 names,
+  the rest as `(other)`) and `small=[WxH]` (the decoded size of each image
+  refused as `image_too_small`), so a stale image-host allowlist and a
+  placeholder image can be told apart from the logs alone.
+
 ### Fixed
 
 - CI: Helm charts are published by tag pipelines only, in GitLab (`chart`

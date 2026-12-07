@@ -33,7 +33,9 @@ func (s *Source) Fetch(ctx context.Context) ([]listing.Raw, error) {
 			raws[i].Aspects[AspectMessageID] = msgTag(id)
 		}
 	}
-	return Dedupe(raws), nil
+	out := Dedupe(raws)
+	s.Parser.endPoll(len(out))
+	return out, nil
 }
 
 // FetchComplete is the inner connector's completeness AND no deferred work.

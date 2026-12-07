@@ -82,6 +82,9 @@ type itemResult struct {
 	attempts int
 	raw      *listing.Raw
 	stored   *storedProduct
+	// dims is "WxH" of an image refused as too small ("?" when it did not
+	// decode), for the per-message log line only.
+	dims string
 }
 
 // RulesVersion names the product rules (agreement guard, category fit,
@@ -111,6 +114,7 @@ type msgEntry struct {
 	selected bool
 	seen     int
 	skipped  map[string]int
+	rejected map[string]int // refused image hosts (Selection.RejectedHosts)
 	cands    []Candidate
 	results  []itemResult
 	done     bool
@@ -128,6 +132,11 @@ type Parser struct {
 	deferred bool // this poll left work for a later one
 	authFail bool // the vision endpoint refused the key this poll
 	disabled bool
+	// pollMsgs counts the messages of this source's senders handled this
+	// poll (every outcome); zeroWarned is set while polls with messages
+	// keep producing no offer, so the warning is logged once per episode.
+	pollMsgs   int
+	zeroWarned bool
 }
 
 var _ imapmail.Parser = (*Parser)(nil)
@@ -264,6 +273,7 @@ func (p *Parser) startPoll() {
 	defer p.mu.Unlock()
 	p.poll = p.cfg.Budget.NewPoll(p.cfg.PerPoll)
 	p.deferred, p.disabled, p.authFail = false, false, false
+	p.pollMsgs = 0
 	cut := p.cfg.Now().Add(-time.Duration(p.cfg.LookbackDays+2) * 24 * time.Hour)
 	for k, e := range p.cache {
 		if e.lastSeen.Before(cut) {
@@ -274,6 +284,34 @@ func (p *Parser) startPoll() {
 		if c.at.Before(cut) {
 			delete(p.reads, k)
 		}
+	}
+}
+
+// endPoll reports a finished poll's yield: the last-poll gauges, and a
+// warning when a poll that read this source's mail produced no offer at all
+// (nagus-bpn: Total Wine ran for weeks at "N messages -> 0 offers" with
+// nothing to alert on). The warning is logged once when the state begins
+// and once when it ends; a poll that deferred work does not start it, since
+// a read it did not do may still produce the offer.
+func (p *Parser) endPoll(offers int) {
+	p.mu.Lock()
+	msgs, incomplete := p.pollMsgs, p.deferred || p.disabled
+	zero := msgs > 0 && offers == 0
+	warn := zero && !incomplete && !p.zeroWarned
+	cleared := !zero && msgs > 0 && p.zeroWarned
+	if warn {
+		p.zeroWarned = true
+	}
+	if cleared {
+		p.zeroWarned = false
+	}
+	p.mu.Unlock()
+	p.cfg.Metrics.lastPoll(p.cfg.SourceID, msgs, offers)
+	switch {
+	case warn:
+		p.cfg.Logf("promo %s: WARNING: %d message(s) this poll produced 0 offers; the per-message lines give each message's drops and rejected_hosts", p.cfg.SourceID, msgs)
+	case cleared:
+		p.cfg.Logf("promo %s: offers again: %d message(s) -> %d offer(s)", p.cfg.SourceID, msgs, offers)
 	}
 }
 
@@ -314,6 +352,9 @@ func (p *Parser) Parse(m imapmail.Message) ([]listing.Raw, error) {
 		p.cfg.Metrics.drop(src, DropSenderNotProfile, 1)
 		return nil, nil
 	}
+	p.mu.Lock()
+	p.pollMsgs++
+	p.mu.Unlock()
 	key := MessageKey(m.From, m.ID)
 	e := p.entry(key)
 	if !e.done && !e.selected && p.restore(e, key) {
@@ -338,6 +379,7 @@ func (p *Parser) Parse(m imapmail.Message) ([]listing.Raw, error) {
 	if !e.selected {
 		sel := SelectImages(m.HTML, prof)
 		e.selected, e.seen, e.skipped, e.cands = true, sel.Seen, sel.Skipped, sel.Candidates
+		e.rejected = sel.RejectedHosts
 		e.results = make([]itemResult, len(sel.Candidates))
 		for why, n := range sel.Skipped {
 			p.cfg.Metrics.drop(src, why, n)
@@ -374,11 +416,15 @@ func (p *Parser) Parse(m imapmail.Message) ([]listing.Raw, error) {
 	e.done = true
 	drops := map[string]int{}
 	counts := make([]int, len(Stages))
+	var small []string
 	for i := range e.results {
 		r := e.results[i]
 		if !r.final {
 			e.done = false
 			continue
+		}
+		if r.dims != "" {
+			small = append(small, r.dims)
 		}
 		for s := 0; s <= r.stage && s < len(Stages); s++ {
 			counts[s]++
@@ -400,8 +446,11 @@ func (p *Parser) Parse(m imapmail.Message) ([]listing.Raw, error) {
 	for k, n := range e.skipped {
 		drops[k] += n
 	}
-	p.cfg.Logf("promo %s: message %s (%s): images seen=%d selected=%d fetched=%d read=%d agreed=%d kept=%d outcome=%s drops=%s",
-		src, msgTag(m.ID), prof.Name, e.seen, len(e.cands), counts[1], counts[2], counts[3], counts[4], outcome, fmtDrops(drops))
+	// rejected_hosts names only hosts (bounded, Selection.RejectedHosts)
+	// and small only decoded sizes: never a URL, an alt or any mail text.
+	p.cfg.Logf("promo %s: message %s (%s): images seen=%d selected=%d fetched=%d read=%d agreed=%d kept=%d outcome=%s drops=%s rejected_hosts=%s small=[%s]",
+		src, msgTag(m.ID), prof.Name, e.seen, len(e.cands), counts[1], counts[2], counts[3], counts[4], outcome, fmtDrops(drops),
+		fmtDrops(e.rejected), strings.Join(small, ","))
 	return e.raws(), nil
 }
 
@@ -479,6 +528,12 @@ func (p *Parser) work(ctx context.Context, m imapmail.Message, c Candidate, prev
 		if errors.As(err, &fe) {
 			if fe.Temporary {
 				return transient(0, fe.Reason)
+			}
+			if fe.Reason == DropSmallImage {
+				r.dims = "?"
+				if fe.Width > 0 && fe.Height > 0 {
+					r.dims = strconv.Itoa(fe.Width) + "x" + strconv.Itoa(fe.Height)
+				}
 			}
 			return final(0, fe.Reason)
 		}

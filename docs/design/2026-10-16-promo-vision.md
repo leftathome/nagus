@@ -507,7 +507,19 @@ it read-only (EXAMINE); the janitor SELECTs it read-write:
 
 One log line per processed message: profile, a short hash of the
 Message-ID (never the id or any URL), and counts of images seen, selected,
-fetched, read, agreed and kept, with drop reasons. Metrics (bounded labels):
+fetched, read, agreed and kept, with drop reasons. Since nagus-bpn the line
+also carries `rejected_hosts={host=n,...}`, the hosts of the images refused
+as `image_host_not_allowed` (the host only, at most 4 distinct names, the
+rest and anything that is not a plain DNS name as `(other)`), and
+`small=[WxH,...]`, the decoded size of each image refused as
+`image_too_small` (`?` when it did not decode). A stale `imageHosts` entry
+shows up as a retailer image host in `rejected_hosts`; a 1x1 in `small` is a
+placeholder the image host served instead of the image.
+
+When a promo source's completed poll handles mail but produces no offer, it
+logs `promo <source>: WARNING: N message(s) this poll produced 0 offers`
+once (and `offers again: ...` when that ends); a poll that deferred reads
+does not start it. Metrics (bounded labels):
 
 - `nagus_promo_messages_total{source,outcome}` processed | cached | deferred | disabled
 - `nagus_promo_images_total{source,stage}` selected | fetched | read | agreed | kept
@@ -517,6 +529,13 @@ fetched, read, agreed and kept, with drop reasons. Metrics (bounded labels):
 - `nagus_promo_vision_budget_exhausted_total{scope}` poll | day
 - `nagus_promo_vision_calls_today`, `nagus_promo_vision_calls_per_day_limit`,
   `nagus_promo_vision_enabled`
+- `nagus_promo_last_poll_messages{source}`, `nagus_promo_last_poll_offers{source}`
+  (gauges): the last completed poll's messages handled (any outcome) and
+  offers produced after dedupe. `messages > 0` with `offers == 0` for a day
+  means the retailer's mail yields nothing (Total Wine, 2026-11-15 on, ran
+  so for three weeks unnoticed). The chart alert `NagusPromoSourceNoOffers`
+  fires when a source had mail in every poll of `alerts.promo.window` (24h)
+  and no offer in any.
 
 Message outcomes are counted per poll (a cached message counts `cached` on
 every re-poll); image stages and drops once per image per message; the

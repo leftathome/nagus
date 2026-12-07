@@ -407,3 +407,10 @@ alerts:
     # three in a row is.
     stallSeconds: 1800
     for: 15m
+  promo:
+    # NagusPromoSourceNoOffers: a promo source with mail in every poll of
+    # `window` and no offer in any of them (nagus-bpn). A day, because a
+    # retailer's mail arrives daily at most and a deferred read finishes
+    # within a few polls.
+    window: 24h
+    for: 1h
