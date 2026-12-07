@@ -6,18 +6,63 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.4] - 2026-12-07
+
+### Upgrade notes
+
+**Read before deploying.**
+
+- **Agents can see less.** Rows and items of an offer-only or no longer
+  configured source now carry `text_withheld: "ungated_source"` and no title.
+  A link that fails its source's URL policy is blanked at serve time, for
+  gated sources too: an item stored under an old `baseUrl` host loses its link,
+  as does every item of a source that is no longer configured
+  (`reason="unknown_source"`). After the deploy, watch
+  `nagus_url_dropped_total{stage="serve"}`. The metric's `# TYPE` line is
+  always on `/metrics`; a series appears only once something was dropped. The
+  serve series count servings, not distinct links, and have no `source` label;
+  the ingest series and log line name the source.
+- **Links are also vetted at ingest**, so a failing link of a listing ingested
+  again is overwritten with an empty one in the offers and items tables
+  (`nagus_url_dropped_total{stage="ingest"}` and one `ingest: <source> dropped
+  N listing link(s)` log line per pass).
+- **A nagus with no glovebox configured now serves no listing text** (neither
+  `NAGUS_GLOVEBOX_SANITIZE_URL` nor a token set; see Security). A
+  half-configured gate drops new listings but still serves stored text. The
+  orac deployment configures the gate.
+- **The new alert `NagusPromoSourceNoOffers` WILL fire for
+  `imap:promo-totalwine`** (known, nagus-6lt): expect it about 1 hour after
+  the deploy, or up to about 25 hours if Prometheus happens to scrape the 0 the
+  gauges start with.
+- **The new promo log fields `rejected_hosts` and `small` need new mail.** They
+  are on the per-message line, which only a newly processed message prints.
+  Messages already processed are restored without one, so read Total Wine's
+  (nagus-6lt) once new Total Wine mail arrives.
+- **Charts are now published by tag pipelines only** (nagus-9q5). Before that
+  fix, `main` pipelines pushed over chart 0.17.3 in the registry; its templates
+  and values are identical to the `v0.17.3` tag's. Moving to 0.17.4 puts the
+  deployment back on a tag-built chart.
+- **Deploy by bumping BOTH** the HelmRelease `chart.spec.version` and
+  `values.image.tag` to `0.17.4`: orac pins the image tag, so a chart bump
+  alone keeps the old image.
+- **No schema change and no new data purge.** The retention purges of 0.17.3
+  run as before. Rolling back to 0.17.3 needs no database step.
+
 ### Added
 
 - Promo sources report a poll that reads mail but yields no offer
   (nagus-bpn): gauges `nagus_promo_last_poll_messages{source}` and
   `nagus_promo_last_poll_offers{source}`, and one `WARNING: N message(s) this
   poll produced 0 offers` log line per episode (`offers again` when it ends;
-  a poll that deferred reads does not start one). Total Wine had produced 0
+  a poll that deferred reads or had vision disabled does not start one; the
+  episode is forgotten on restart). Total Wine had produced 0
   offers from every message since 2026-11-15 with nothing to alert on.
 - Chart: PrometheusRule group `nagus.promo`, alert
-  `NagusPromoSourceNoOffers` (warning): a promo source with mail in every
-  poll of `alerts.promo.window` (default 24h) and no offer in any of them,
-  for `alerts.promo.for` (default 1h).
+  `NagusPromoSourceNoOffers` (warning): a promo source that, in every
+  completed poll recorded over `alerts.promo.window` (default 24h), had mail in
+  its lookback window and produced no offer, for `alerts.promo.for` (default
+  1h). Unlike the log warning, it also counts polls whose reads were deferred
+  or whose vision endpoint was off.
 - The per-message promo log line carries `rejected_hosts={host=n}` (the hosts
   of images refused as `image_host_not_allowed`: host only, at most 4 names,
   the rest as `(other)`) and `small=[WxH]` (the decoded size of each image
@@ -28,11 +73,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - CI: Helm charts are published by tag pipelines only, in GitLab (`chart`
   job) and the GitHub mirror (`ci.yml` helm job). Main pipelines re-pushed
-  the last released chart version with unreleased content, and prod, which
+  the last released chart version, with whatever `main` then held, and prod, which
   pins that version, followed the new digest (nagus-9q5).
+- Tests: Postgres test setup and statement budgets follow the test deadline
+  instead of a fixed 30s or 60s, which failed on a loaded CI node (nagus-63t).
 
 ### Documentation
 
+- README, `docs/DEPLOY.md`, the design docs and the `.agent/` architecture
+  notes and SOPs brought back in line with the code.
 - `docs/RELEASE.md`: tag only after the release commit's main pipeline has
   finished green (the tag and main pipelines share per-arch image legs, so an
   overlap stamps the tag image with the short sha, nagus-y37), with the API
@@ -41,9 +90,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   extractors live in nagus; glovebox owns sanitization and personal-feed
   connectors.
 - Comment drift (nagus-5kv): chart values image comment, source types in
-  `cmd/nagus/config.go`, the Postgres adapter in `internal/store`. No chart
-  version bump: the values.yaml change is a comment only and ships with the
-  next release.
+  `cmd/nagus/config.go`, the Postgres adapter in `internal/store`.
 
 ### Security
 
@@ -51,21 +98,27 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (nagus-7i2). A link must be plain `https` on a host its source serves (the
   configured store host, or the platform's hosts, or a promo profile's product
   hosts; deal submissions keep any public host), with no userinfo, no port but
-  443, no IP literal, printable ASCII, at most 2048 characters. A failing link
+  443, no IP literal, printable ASCII, at most 2048 characters; a source with
+  no known host gets these structural rules only. A failing link
   is dropped before the offer and item are stored (the listing is kept) and
   again at serve time, and counted in the new `nagus_url_dropped_total`
   metric. Rows and items from a source that does not cross the glovebox gate
   (offer-only, or no longer configured) are served without free text (title,
-  canonical id, tokens, free-text attributes) and say `text_withheld:
-  "ungated_source"`. Gated sources are served exactly as before. In production
+  canonical id, tokens, and every attribute outside a fixed list of constrained
+  keys) and say `text_withheld:
+  "ungated_source"`. Gated sources' text is served as before; their links are
+  vetted like every other. The check is per source, not per item: text stored
+  before the gate was configured and never ingested again is still served by a
+  source that is gated today (nagus-xmp). In production
   (2026-12-06) every surfaced row's link already matched its source's host and
   no offer-only row was surfaced, so no visible change is expected; watch
   `nagus_url_dropped_total` after the deploy.
 - **No glovebox, no text** (nagus-rgf, owner decision 2026-12-07). A nagus with
   no glovebox gate configured (the in-process Passthrough) now serves every row
   and item with its text withheld (`text_withheld: "no_glovebox_gate"`).
-  `NAGUS_DEV_SERVE_UNGATED_TEXT=1` restores the old behaviour for local
-  development and logs a startup WARNING. The chart's `demo.enabled` sets it.
+  `NAGUS_DEV_SERVE_UNGATED_TEXT=1` serves Passthrough sources' text again, for
+  local development, and logs a startup WARNING; offer-only and unconfigured
+  sources stay withheld and links are still vetted. The chart's `demo.enabled` sets it.
   Production runs the gate and is unaffected.
 
 ## [0.17.3] - 2026-12-06
