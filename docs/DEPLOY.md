@@ -16,13 +16,16 @@ All on the Service, port 8080:
 
 | path | purpose |
 |---|---|
-| `/mcp` | MCP server (JSON-RPC 2.0), tools `search_items`, `get_item`, `new_deals`, `list_watches`, `deal_submission_spec`, `deal_submission_status` -- the agent-facing surface openclaw registers (its `toolFilter` decides which an agent sees) |
+| `/mcp` | MCP server (JSON-RPC 2.0 over POST), tools `search_items`, `get_item`, `new_deals`, `list_watches`, `price_history`, `deal_submission_spec`, `deal_submission_status` -- the agent-facing surface openclaw registers (its `toolFilter` decides which an agent sees) |
 | `/search`, `/item` | plain-HTTP read-only pull (debug / non-MCP callers) |
 | `/watches` | per-watch candidates + strong matches for the delivery cron |
+| `/schemas/deal/v1.json` | the `nagus.deal/v1` JSON Schema for deal submissions |
+| `/metrics` | Prometheus text (eBay call budget, ingest and promo counters) |
 | `/healthz`, `/readyz` | probes |
 
-Everything is **read-only** (eyes, not hands): non-GET is rejected; no mutating
-tool exists.
+Everything is **read-only** (eyes, not hands): `/search`, `/item` and
+`/watches` reject any method but GET (the schema also allows HEAD), `/mcp`
+answers anything but POST with 405, and no MCP tool mutates state.
 
 ## Quick local install (self-contained demo)
 
@@ -37,46 +40,56 @@ curl -s -X POST localhost:8080/mcp -H 'content-type: application/json' \
 
 ## Gitops deployment (Flux, orac)
 
-Mirror the glovebox pattern. Add, under the GitOps repo:
+The orac deployment (checked 2026-12-06) is ONE
+multi-source HelmRelease `nagus` in namespace `nagus`, under
+`clusters/orac/apps/nagus/` in the gitops repo. The chart comes from the
+GitLab registry, not GHCR: an OCI `HelmRepository` `nagus` in `flux-system` at
+`oci://registry.orac.local/agentic/nagus/charts`.
 
-- `clusters/orac/sources/helmrepo-nagus.yaml` -- an OCI `HelmRepository` at
-  `oci://ghcr.io/leftathome/charts`.
-- `clusters/orac/apps/nagus/namespace-nagus.yaml`,
-  `helmrelease-nagus.yaml` (references `chart: nagus`, the pinned `version`, and
-  the `nagus` HelmRepository), and `kustomization.yaml`.
-- a `- nagus/` entry in `clusters/orac/apps/kustomization.yaml`.
-
-Sketch of the HelmRelease values:
+Shape of the HelmRelease (values abridged):
 
 ```yaml
 spec:
   chart:
     spec:
       chart: nagus
-      version: "0.1.0"
+      version: "X.Y.Z"
       sourceRef: { kind: HelmRepository, name: nagus, namespace: flux-system }
   values:
-    category: hdd            # or land
+    image:
+      repository: registry.orac.local/agentic/nagus/nagus
+      tag: "X.Y.Z"           # pinned explicitly: bump it with the chart version
     storage:
-      backend: sqlite        # or postgres (see below)
-    serve:
-      ingestInterval: "30m"  # 0 disables scheduled ingest
+      backend: postgres
+    offers:
+      enabled: true
+    sources:                 # non-empty `sources` renders config.json (multi-source mode)
+      - {name: ebay, category: hdd, type: ebay, intervalMinutes: 30}
+      - {name: serverpartdeals, category: hdd, type: shopify, baseUrl: "https://serverpartdeals.com", intervalMinutes: 60}
+    categories:
+      hdd: {minCapacityTB: 6}
 ```
 
-Roll a new version by bumping `version` to the released tag.
+Roll a new version by bumping BOTH `chart.spec.version` and `image.tag` to the
+released `X.Y.Z` (no `v`). With `sources` empty the chart falls back to the
+legacy single-category values (`category`, `serve.ingestInterval`, ...).
 
 ## Storage backends
 
 ### sqlite (default)
 
-A PVC-backed single file at `/data/nagus.db`. Zero external dependencies. Tune
+A PVC-backed file at `/data/nagus.db`, plus a second file for the offer layer
+when `offers.enabled` (`offers.sqlitePath`, default `/data/nagus-offers.db`) on
+the same PVC. Zero external dependencies. Tune
 `storage.sqlite.persistence.{size,storageClass}`.
 
 ### postgres (shared CloudNativePG)
 
 `storage.backend: postgres` targets `postgres-rw.databases-app.svc.cluster.local`.
-The chart does **not** create the cluster/database -- provisioning is a gitops
-request in `clusters/orac/foundation/databases-app/` (drafted; see beads):
+The chart does **not** create the cluster/database -- provisioning lives in
+gitops under `clusters/orac/foundation/databases-app/` (done on orac: the CNPG
+`Database` `nagus` exists in `databases-app`; prod runs this backend, with the
+offer tables in the same database):
 
 1. add a managed role `nagus` to `cluster-postgres.yaml`,
 2. add `database-nagus.yaml` (`kind: Database`, owner `nagus`),
@@ -201,7 +214,8 @@ against the sandbox / live keyset (nagus-hm0) before enabling in production.**
   per-seller key); only coarse, per-listing seller-trust tiers land on the item,
   which is why we take the Marketplace Account Deletion opt-out. See SECURITY.md.
 - **land**: structure-first scoring over a **Zillapi** source (`type: zillapi` in
-  `sources[]`), which replaced the Craigslist RSS source Craigslist retired. Set
+  `sources[]`), which replaced the Craigslist RSS source (removed: Craigslist's
+  Terms of Use bar automated collection, so it is a prohibited source). Set
   `land.budgetCents` / `land.minAcreageAcres` / `land.maxAcreageAcres` -- the
   connector pushes that window UPSTREAM, so it is a spend control as well as a
   filter. Enable `land.zillapiExternalSecret` for the API key, and

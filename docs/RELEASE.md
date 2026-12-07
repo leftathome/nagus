@@ -38,16 +38,21 @@ nagus follows [Semantic Versioning](https://semver.org). A release is a git tag
 
 | stage | artifact |
 |---|---|
-| `test` | `lint` and vet + `-race` tests (Postgres service) in parallel, then `vulncheck` |
-| `build` | kaniko image -> the in-cluster GitLab Container Registry |
-| `chart` | `charts/nagus` -> OCI chart, version stamped from the tag |
-| `release` | a GitLab Release for the tag |
+| `test` | `lint` and vet + `-race` tests (Postgres service) in parallel |
+| `vulncheck` | govulncheck |
+| `build` | kaniko amd64 + arm64 legs and a multi-arch index -> `registry.orac.local/agentic/nagus/nagus:X.Y.Z` (no `v`) |
+| `chart` | `charts/nagus` -> `oci://registry.orac.local/agentic/nagus/charts/nagus:X.Y.Z`, version stamped from the tag |
+| `release` | a GitLab Release for the tag (`allow_failure` while the runner image does not trust the orac CA) |
+
+These are the artifacts prod deploys: the orac HelmRelease takes the chart
+from the `nagus` HelmRepository (`oci://registry.orac.local/agentic/nagus/charts`)
+and pins `image.repository` to the GitLab registry.
 
 Homelab specifics (kaniko CA workaround, registry Service, pod sizing) live in
 the private `homelab/ci-templates` include; this file carries none.
 
-**GitHub (downstream public mirror)** -- publishes the deployable artifacts the
-HelmRelease consumes:
+**GitHub (downstream public mirror)** -- GitLab push-mirrors the tag, and the
+GitHub workflows publish the public copies (not used by the orac deployment):
 
 | workflow | artifact |
 |---|---|
@@ -58,14 +63,18 @@ HelmRelease consumes:
 ## After tagging
 
 - Watch the GitLab pipeline for the tag (build -> chart -> release).
-- Confirm the image and chart exist:
+- Confirm the image and chart exist in the registry prod pulls from:
 
   ```
-  helm pull oci://ghcr.io/leftathome/charts/nagus --version X.Y.Z
+  helm pull oci://registry.orac.local/agentic/nagus/charts/nagus --version X.Y.Z
   ```
 
-- Roll the deployment by bumping the HelmRelease `chart.spec.version` to
-  `X.Y.Z` in the gitops repo (see [DEPLOY.md](DEPLOY.md)).
+  (GitLab API, project 67: `registry/repositories/84` is the image, `86` the
+  chart.)
+- Roll the deployment by bumping BOTH the HelmRelease `chart.spec.version` and
+  `values.image.tag` to `X.Y.Z` in the gitops repo (see [DEPLOY.md](DEPLOY.md)
+  and `.agent/sops/deployment/deploy-nagus.md`). Prod deploys are the owner's
+  decision.
 
 ## Version stamping
 
