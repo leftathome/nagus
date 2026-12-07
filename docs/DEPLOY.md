@@ -23,6 +23,25 @@ All on the Service, port 8080:
 | `/metrics` | Prometheus text (eBay call budget, ingest and promo counters) |
 | `/healthz`, `/readyz` | probes |
 
+Every row and item these return passes the exposure checks (nagus-7i2,
+SECURITY.md): a link that is not plain https on its source's host is served
+empty, and a row from a source that does not cross the glovebox gate (an
+offer-only source, or one no longer configured) has its free text withheld
+and carries `text_withheld: "ungated_source"`. Watch
+`nagus_url_dropped_total{stage,source,reason}` on `/metrics`: a source whose
+links all start failing shows up there, and the ingest log says
+`ingest: <source> dropped N listing link(s) that failed the URL policy`.
+
+**No glovebox, no text** (nagus-rgf, owner decision 2026-12-07). When neither
+`NAGUS_GLOVEBOX_SANITIZE_URL` nor a token is set, listings cross only the
+in-process Passthrough, which scans nothing, and every row is served with its
+text withheld (`text_withheld: "no_glovebox_gate"`). For local development
+only:
+
+| env | effect |
+|---|---|
+| `NAGUS_DEV_SERVE_UNGATED_TEXT=1` | serve the text of Passthrough sources anyway; logs a startup `WARNING`. Never set it on a nagus an agent can reach. Offer-only and unconfigured sources stay withheld. `demo.enabled` sets it (the demo serves only its bundled fixture). |
+
 Everything is **read-only** (eyes, not hands): `/search`, `/item` and
 `/watches` reject any method but GET (the schema also allows HEAD), `/mcp`
 answers anything but POST with 405, and no MCP tool mutates state.

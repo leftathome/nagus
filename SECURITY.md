@@ -15,6 +15,31 @@ Core invariants:
 - The extract/tokenize stage emits a constrained typed schema; free text is
   carried as data and quoted, never as agent instructions (prompt-injection
   containment).
+- What reaches an agent is checked again at exposure (nagus-7i2), on every
+  row-returning surface (`search_items`, `get_item`, `new_deals`,
+  `list_watches`, `/search`, `/item`, `/watches`):
+  - **Links** are vetted structurally, not by the gate: a listing's link is
+    kept only when it is plain `https` on a host its source is known to serve
+    (the store's own host from `baseUrl`, the platform's hosts for eBay,
+    Vinoshipper, TTB and Zillow, a promo profile's product hosts; a deal
+    submission may link any public DNS host). No userinfo, no port but 443,
+    no IP literal, printable ASCII only, at most 2048 characters. A failing
+    link is dropped at ingest (the listing is kept, without a link) and again
+    at serve time for items stored before the check, and counted in
+    `nagus_url_dropped_total`. The check bounds where a link points, not what
+    a seller-chosen path says (nagus-324).
+  - **Text of a source that never crosses the gate** -- an offer-only source,
+    or a source no longer configured -- is withheld: the row's title is
+    empty, details keep only constrained values (numbers, dates, flags, fixed
+    vocabularies), get_item also drops canonical_id and tokens, and the row
+    carries `text_withheld: "ungated_source"`. Offer rows' own free text
+    (title, body, seller, link) is never served by any tool. Residuals:
+    items stored before the gate went live (nagus-xmp).
+  - **No glovebox configured** (the in-process Passthrough, which scans
+    nothing): every row's text is withheld the same way, with
+    `text_withheld: "no_glovebox_gate"` (owner decision nagus-rgf). Only
+    `NAGUS_DEV_SERVE_UNGATED_TEXT=1` serves it, for local development, with
+    a startup WARNING; never set it on a nagus an agent can reach.
 - The `search_items` interface is read-only. nagus performs no purchases, bids, or
   seller contact; such actions are out of scope and human-gated elsewhere.
 - Third-party API credentials are provided at runtime from Vault and never

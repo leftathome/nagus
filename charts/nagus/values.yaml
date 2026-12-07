@@ -75,7 +75,9 @@ ebay:
 # demo.enabled makes the release self-contained and demonstrable with NO secrets
 # and NO network: it mounts the bundled eBay fixture and turns on offline scoring
 # + scheduled ingest, so `helm install ... --set demo.enabled=true` yields ranked
-# results in-cluster. Turn OFF for real deployments.
+# results in-cluster. It also sets NAGUS_DEV_SERVE_UNGATED_TEXT (the demo has
+# no glovebox gate; its only data is the bundled fixture). Turn OFF for real
+# deployments.
 demo:
   enabled: false
   ingestInterval: "1h"
