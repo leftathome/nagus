@@ -4,7 +4,8 @@
 // behind ONE interface so the same pipeline runs on either backend:
 //
 //   - SQLite + FTS5      -- single-file, zero-ops, homelab default
-//   - Postgres + pgvector -- when semantic/vector search or multi-writer is needed
+//   - Postgres (tsvector full-text) -- multi-writer / shared database; pgvector
+//     (semantic search) is deferred: not in the shared Postgres image
 //
 // The push reader (watches = saved queries + threshold) and the pull reader
 // (the search_items MCP tool) are BOTH implemented on top of Search, so a watch

@@ -6,8 +6,9 @@
 -> extract/tokenize -> normalize -> store -> hard-filter -> enrich -> score ->
 surface (push inbox+ping / pull `search_items`). See `README.md` and the design
 doc at `docs/design/2026-07-01-nagus-design.md` (READ IT before changing
-architecture). It is a sibling to glovebox (connectors + sanitization),
-recognizer/archiver, and openclaw (agent runtime + delivery).
+architecture). It is a sibling to glovebox (personal-feed connectors +
+sanitization), quark (product identity), recognizer/archiver, and openclaw
+(agent runtime + delivery).
 
 ## Hard rules
 
@@ -35,10 +36,22 @@ recognizer/archiver, and openclaw (agent runtime + delivery).
 
 ## Repo boundaries (file cross-repo work as the right project's bead)
 
-- Connectors + sanitization + extract/tokenize -> **glovebox** repo.
-- MCP tool registration, per-agent/audience access, delivery cron/inbox -> **openclaw** repo.
-- The spine, item store, enrichment facets, scoring, category bundles, and the
-  `search_items` MCP server -> here.
+- **Here (nagus):** listing source connectors (`internal/connector/*`, e.g.
+  ebay, zillapi, shopify, the winery platforms, imapmail), category extractors
+  (`internal/extract/*`), the spine, item store and offer store, enrichment
+  facets, scoring, category bundles, and the `search_items` MCP server. The
+  original design placed connectors and extraction in glovebox; the code did
+  not follow it. A listing connector returns typed `listing.Raw` to the spine
+  (`Fetch`), while glovebox's connectors are side-effecting pollers of
+  personal/identity feeds keyed by subject (`Poll`) -- a public listing has no
+  subject. Reasoning: nagus-hla. New listing sources are built here.
+- **glovebox** repo: sanitization -- the gate every listing crosses
+  (`internal/glovebox` is the nagus client; see the untrusted-content rule
+  above) -- and personal-feed connectors (mail, calendar, drive, ...).
+  Changes to the gate itself are filed there.
+- **quark** repo: product identity (nagus sends vetted hints, stores the id).
+- **openclaw** repo: MCP tool registration, per-agent/audience access, delivery
+  cron/inbox.
 
 ## Go / test discipline
 

@@ -13,7 +13,7 @@ import (
 type SourceConfig struct {
 	Name            string `json:"name"`
 	Category        string `json:"category"`
-	Type            string `json:"type"` // "ebay" | "zillapi" | "shopify"
+	Type            string `json:"type"` // see buildConnectorForSource (category.go): ebay, zillapi, shopify, vinoshipper, commerce7, orderport, dynamics365, imap, ttbcola
 	IntervalMinutes int    `json:"intervalMinutes"`
 	// SecretRef is parsed but not yet consumed: secrets currently flow via
 	// global env/ExternalSecret. Reserved for per-source secret wiring in a
