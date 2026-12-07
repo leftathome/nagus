@@ -104,7 +104,7 @@ func dnsHost(h string) bool {
 		}
 		for i := 0; i < len(l); i++ {
 			c := l[i]
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			if !hostLabelByte(c) {
 				return false
 			}
 		}
@@ -121,4 +121,9 @@ func HostOf(base string) string {
 		return ""
 	}
 	return strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+}
+
+// hostLabelByte reports whether c may appear in a lowercased DNS label.
+func hostLabelByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-'
 }

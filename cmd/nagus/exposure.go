@@ -253,15 +253,3 @@ func devServeUngatedText(logf func(string, ...any)) bool {
 	}
 	return true
 }
-
-// devServeUngatedText reads the dev opt-in and, when it is set, says loudly
-// what it does.
-func devServeUngatedText(logf func(string, ...any)) bool {
-	if !envBool(devServeUngatedTextEnv) {
-		return false
-	}
-	if logf != nil {
-		logf("WARNING: %s is set: listing text that NO glovebox gate vetted (the in-process Passthrough) is SERVED on /mcp, /search, /item and /watches. Local development only; never on a nagus an agent can reach.", devServeUngatedTextEnv)
-	}
-	return true
-}
