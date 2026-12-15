@@ -6,6 +6,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **Go 1.26.12 and golang.org/x/net v0.64.0** (GO-2026-7049, GO-2026-7051,
+  GO-2026-7052, `net/http`; the last two also in x/net v0.62.0): the CI gates,
+  the lint job's GOTOOLCHAIN and both Dockerfile builders move from golang
+  1.26.11 to 1.26.12, pinned by single-platform digest (amd64
+  `sha256:18ca4da3...`, arm64 `sha256:e2f9fa36...`). x/net v0.64.0 also
+  requires x/crypto v0.60.0, x/mod v0.42.0, x/sync v0.25.0, x/sys v0.50.0,
+  x/text v0.44.0 and x/tools v0.52.0. (nagus-hk4)
+
 ## [0.17.4] - 2026-12-07
 
 ### Upgrade notes
