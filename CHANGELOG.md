@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Documentation
+
+- Design for a new `compute` category: servers, small form factor PCs, single
+  board computers, Mac mini / Mac Studio
+  (`docs/design/2026-12-15-compute-category.md`, nagus-ic1). Source viability
+  findings of 2026-12-15 added to the design doc's A.8.1, and the owner's
+  Shopify `/products.json` ruling to the add-a-source SOP.
+
 ## [0.17.5] - 2026-12-15
 
 ### Upgrade notes
