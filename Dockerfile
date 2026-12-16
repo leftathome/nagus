@@ -10,10 +10,10 @@
 # own -- each leg still pulls only its own ~312MB.
 #
 # Refresh these when intentionally bumping the base:
-#   crane digest --platform linux/amd64 docker.io/library/golang:1.26.11
-#   crane digest --platform linux/arm64 docker.io/library/golang:1.26.11
-# Current pins: golang 1.26.11 (config GOLANG_VERSION=1.26.11 checked for both,
-# 2026-11-13; was 1.26.10), the amd64 one identical to .gitlab-ci.yml GO_IMAGE.
+#   crane digest --platform linux/amd64 docker.io/library/golang:1.26.12
+#   crane digest --platform linux/arm64 docker.io/library/golang:1.26.12
+# Current pins: golang 1.26.12 (config GOLANG_VERSION=1.26.12 checked for both,
+# 2026-12-15; was 1.26.11), the amd64 one identical to .gitlab-ci.yml GO_IMAGE.
 # TARGETARCH is the standard automatic platform ARG that the builder populates
 # (kaniko does so from --custom-platform, which the ci-templates legs pass as
 # linux/amd64 or linux/arm64; docker/buildkit set it from the target platform).
@@ -25,8 +25,8 @@
 # under an arm64 platform declaration -- an index that passes a platform check
 # while being wrong, which is far worse than a red pipeline.
 ARG TARGETARCH
-FROM docker.io/golang:1.26@sha256:6327cb290853a5d13091c436b88259b4f35ff70e49b1f8d9e5d1dd1757e9c6ba AS build-amd64
-FROM docker.io/golang:1.26@sha256:3df77c8477bb2de6bea4e835b6d422a65ed88463a248fb2590467732af2f6f7d AS build-arm64
+FROM docker.io/golang:1.26@sha256:18ca4da30c300da23df0aa5a8e4c2bd2d1bffdebdd157069347b9460a121273a AS build-amd64
+FROM docker.io/golang:1.26@sha256:e2f9fa3671c763358f045d959251ae50c226184968ddc4dfbffab795e7624e79 AS build-arm64
 
 FROM build-${TARGETARCH} AS build
 WORKDIR /src
