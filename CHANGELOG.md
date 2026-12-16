@@ -6,6 +6,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.5] - 2026-12-15
+
+### Upgrade notes
+
+- **Security-only.** A Go patch release and golang.org/x module bumps (below).
+  No Go source, chart template or chart value changed since 0.17.4.
+- **No schema change and no data purge.** No migration or dump step is needed.
+- **In gitops, bump BOTH `chart.spec.version` and `values.image.tag` to
+  `0.17.5`.** prod pins `image.tag`, so a chart-only bump would report Ready
+  while still running the go1.26.11 image.
+
 ### Security
 
 - **Go 1.26.12 and golang.org/x/net v0.64.0** (GO-2026-7049, GO-2026-7051,
