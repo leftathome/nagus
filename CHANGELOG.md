@@ -6,6 +6,22 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.6] - 2026-12-18
+
+### Upgrade notes
+
+- **Some hdd items will lose their verdict.** Capacity/condition
+  buckets that were only populated (>= 3 samples) by eBay, and have no non-eBay
+  refurb anchor, now score `unknown-no-reference`. Prod measurement 2026-12-18:
+  about 16 eBay listings (0.5, 1, 3TB). Other buckets keep a verdict but the
+  reference may shift.
+- **No schema change and no data purge.** No migration or dump step is needed;
+  the change is in `internal/valuation/hdd` only (no chart template or value
+  changed). Rollback is a redeploy of 0.17.5.
+- **In gitops, bump BOTH `chart.spec.version` and `values.image.tag` to
+  `0.17.6`.** prod pins `image.tag`, so a chart-only bump would report Ready
+  while still running the 0.17.5 image.
+
 ### Documentation
 
 - Design for a new `compute` category: servers, small form factor PCs, single
@@ -26,11 +42,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   against that reference. There is no switch. `StoreSource.Stats()` and a
   per-refresh log line report how many eBay offers were excluded and how many
   lookups missed because of it.
-- **Upgrade note: some hdd items will lose their verdict.** Capacity/condition
-  buckets that were only populated (>= 3 samples) by eBay, and have no non-eBay
-  refurb anchor, now score `unknown-no-reference`. Prod measurement 2026-12-18:
-  about 16 eBay listings (0.5, 1, 3TB). Other buckets keep a verdict but the
-  reference may shift.
 
 ## [0.17.5] - 2026-12-15
 
