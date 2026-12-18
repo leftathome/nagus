@@ -15,6 +15,13 @@ Before any code, establish that automated collection is permitted:
 
 Craigslist is prohibited. Newegg prohibits automated access outright.
 
+**Shopify `/products.json` (owner decision, 2026-12-15):** allowed even when the
+store's Terms of Service carry the Shopify boilerplate "spider, crawl, or scrape"
+clause (serverpartdeals, Beelink, Minisforum). It is treated as a public
+storefront feature, not scraping. The ruling does not extend to HTML scraping, or
+to sites whose own (non-boilerplate) terms single out automated access
+(Craigslist, Newegg, Apple, Back Market stay prohibited).
+
 ## 1. Is it Shopify? Then it is config, not code
 
 Any storefront serving `/products.json` is a config entry, no Go required:
