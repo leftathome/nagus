@@ -15,7 +15,22 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Shopify `/products.json` ruling to the add-a-source SOP.
   The design's reference price is built from non-eBay data only; eBay
   listings are scored against it, never feed it (owner decision 2026-12-18,
-  nagus-onw). The live hdd category needs the same fix, as a separate change.
+  nagus-onw). The live hdd category got the same fix (see Changed).
+
+### Changed
+
+- **hdd reference price excludes eBay offers** (nagus-onw). eBay API License
+  s.9.5 bars using eBay Content to suggest or model prices for eBay items, so
+  `valuation/hdd.StoreSource` now builds the $/TB reference from non-eBay offers
+  only (source ids `ebay` / `ebay:<name>`). eBay listings are still scored
+  against that reference. There is no switch. `StoreSource.Stats()` and a
+  per-refresh log line report how many eBay offers were excluded and how many
+  lookups missed because of it.
+- **Upgrade note: some hdd items will lose their verdict.** Capacity/condition
+  buckets that were only populated (>= 3 samples) by eBay, and have no non-eBay
+  refurb anchor, now score `unknown-no-reference`. Prod measurement 2026-12-18:
+  about 16 eBay listings (0.5, 1, 3TB). Other buckets keep a verdict but the
+  reference may shift.
 
 ## [0.17.5] - 2026-12-15
 

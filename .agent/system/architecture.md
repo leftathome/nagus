@@ -175,6 +175,12 @@ band unscoreable and put an external call on the read path. `MinSamples` (defaul
 scored would otherwise return a listing's own price, scoring "market" forever
 while looking authoritative.
 
+The reference **never includes eBay offers** (source id `ebay` or `ebay:<name>`):
+eBay API License s.9.5 bars using eBay Content to suggest or model prices
+(owner decision 2026-12-18, nagus-onw). eBay listings are still scored against
+it. A bucket that eBay alone filled now has no reference; `StoreSource.Stats()`
+and the refresh log line count the exclusions and the misses they cause.
+
 ## Deployment
 
 Flux HelmRelease `nagus` in `steve/gitops` -> `clusters/orac/apps/nagus/`, one

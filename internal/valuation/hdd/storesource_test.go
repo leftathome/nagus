@@ -196,3 +196,62 @@ func TestStoreSourcePropagatesStoreError(t *testing.T) {
 		t.Fatalf("err = %v, want the store error propagated", err)
 	}
 }
+
+func ebayItem(id, capTB, cond string, cents int64) item.Item {
+	it := hddItem(id, capTB, cond, cents)
+	it.SourceID = "ebay:ebay"
+	return it
+}
+
+// The reference ignores eBay offers (licence s.9.5) and counts what it dropped.
+func TestStoreSourceExcludesEbay(t *testing.T) {
+	f := &fakeSearcher{items: []item.Item{
+		hddItem("a", "10", "refurb", 10000),
+		hddItem("b", "10", "refurb", 15000),
+		hddItem("c", "10", "refurb", 20000),
+		ebayItem("e1", "10", "refurb", 1000), ebayItem("e2", "10", "refurb", 1000),
+		ebayItem("e3", "10", "refurb", 1000), ebayItem("e4", "10", "refurb", 1000),
+	}}
+	s := newStoreSource(f, 3)
+	got, ok, err := s.PricePerTB(context.Background(), 10, "refurb")
+	if err != nil || !ok || got != 1500 {
+		t.Fatalf("PricePerTB = (%d,%v,%v), want 1500 from non-eBay only", got, ok, err)
+	}
+	if st := s.Stats(); st.EbayExcluded != 4 {
+		t.Fatalf("EbayExcluded = %d, want 4", st.EbayExcluded)
+	}
+}
+
+// Below MinSamples after exclusion is "no reference", never an eBay-based one,
+// and the miss is attributed to the exclusion.
+func TestStoreSourceEbayOnlyBucketNoVerdict(t *testing.T) {
+	f := &fakeSearcher{items: []item.Item{
+		hddItem("a", "10", "used", 10000),
+		ebayItem("e1", "10", "used", 1000), ebayItem("e2", "10", "used", 1000),
+	}}
+	s := newStoreSource(f, 3)
+	if got, ok, _ := s.PricePerTB(context.Background(), 10, "used"); ok {
+		t.Fatalf("got reference %d from eBay-padded bucket, want none", got)
+	}
+	if st := s.Stats(); st.Misses != 1 || st.EbayMisses != 1 {
+		t.Fatalf("stats = %+v, want 1 miss, 1 ebay-caused", st)
+	}
+}
+
+// An eBay LISTING is still scored against a non-eBay reference.
+func TestEbayListingScoredAgainstNonEbayReference(t *testing.T) {
+	f := &fakeSearcher{items: []item.Item{
+		hddItem("a", "10", "refurb", 20000),
+		hddItem("b", "10", "refurb", 20000),
+		hddItem("c", "10", "refurb", 20000),
+		ebayItem("e1", "10", "refurb", 10000),
+	}}
+	v := Valuer{Source: newStoreSource(f, 3)}
+	res, err := v.Value(context.Background(), 10, 10000, "refurb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Verdict == VerdictUnknownNoReference {
+		t.Fatalf("eBay listing got no verdict against a 3-sample non-eBay reference")
+	}
+}

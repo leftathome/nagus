@@ -468,6 +468,10 @@ Verdict: no clean free firehose. v1 = **Flipp backflipp (name-match a watchlist)
 
 #### A.8.1 Source viability checks (dated — recheck before relying on these)
 
+2026-12-18: eBay offers are excluded from the hdd `$/TB` reference (still scored
+against it). Reason: eBay API License s.9.5 bars using eBay Content, alone or
+combined, to suggest or model prices for eBay-listed items. Owner decision, nagus-onw.
+
 Each row records what was actually observed and WHEN. Sources change their stance;
 an undated "we looked into it once" is worthless.
 
