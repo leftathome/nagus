@@ -1,7 +1,8 @@
 # Design: compute category (servers, SFF PCs, SBCs, Mac mini / Mac Studio)
 
-- **Status:** proposed 2026-12-15 (nagus-ic1). No code yet. Open question 1
-  (eBay licence vs a median of eBay listings) gates slice 2.
+- **Status:** proposed 2026-12-15 (nagus-ic1), revised 2026-12-18 for the
+  owner's eBay decision (nagus-onw): the reference is built from non-eBay data
+  only. No code yet.
 - **Parent:** `2026-07-01-nagus-design.md` (the spine, category = plugin
   bundle). Read that first; this document only fills the compute bundle and
   records the source decisions.
@@ -126,15 +127,50 @@ the condition list, and so is an empty condition; both are counted (below).
 
 ### The reference
 
-For a listing L with model key K, the reference is the **median of the
-equivalent prices of the other stored, comparable listings with key K**,
-computed at read time and never persisted. L itself is excluded.
+**Owner decision 2026-12-18 (nagus-onw): "Non-eBay model, compare eBay".**
+Reference prices are built only from non-eBay data. An eBay listing may be
+scored against that reference but never feeds it. nagus does not ask eBay for
+permission. This is the owner's decision and is recorded, not reopened here.
 
-A listing is comparable when it is priced in USD, has a `model_key`, has a
+For a listing L with model key K, the reference is the **median of the
+equivalent prices of the other stored, comparable, non-eBay listings with key
+K**, computed at read time and never persisted. L itself is excluded. L may be
+an eBay listing; the comparables never are.
+
+A listing is a **reference source** only if its item source is not eBay. This
+is fixed in the valuation code, by the item's source id, not by a config
+switch: a flag that could be flipped to put eBay back in would undo the
+decision with one line of gitops config, so the earlier per-source
+`referenceComparable` switch is dropped. The eBay exclusion is tested
+(slice 2).
+
+A listing is comparable when it is a reference source, is priced in USD, has a `model_key`, has a
 non-parts condition, has `listing_format` `fixed` (a current bid is not a
 price), is not a `bundle`, and, for `sff` and `server`, has both `ram_gb` and
 `storage_gb` present and, when `storage_gb` > 0, a `storage_kind` of `ssd` or
-`hdd`. A listing that fails these is not scored either.
+`hdd`. A listing that fails these is not scored either, whichever source it comes
+from.
+
+**Which v1 sources feed the reference** (all items in the `compute`
+category, from the item store; the sources are in section 4):
+
+- **Shopify stores** (Beelink, serverpartdeals servers, Minisforum once
+  probed): the only v1 feeders. Their items are priced, gated and extracted
+  like any listing.
+- **rpilocator**: offer-only, so it creates no items and feeds nothing. It
+  never supplies a price.
+- **Deals mail** (the imapmail promo sources and the deal ledger): offers and
+  deals, not `compute` items, so not a feeder in v1. A later slice could
+  promote them; that is not in this design.
+- **eBay**: never. It is scored, not a source.
+
+Honest consequence: in v1 the reference exists only for model keys that at
+least 5 other Shopify listings share. Beelink and Minisforum list one
+listing per model, and serverpartdeals' server collections hold a few dozen
+products across many keys, so **most keys will not reach the minimum and
+most eBay listings will get no verdict at first**. That is accepted. The
+outcome counters below measure how many, and more non-eBay sources are how
+coverage grows.
 
 **Condition and spec adjustment.** Every comparable is converted to a
 used-condition price of the bare key before taking the median:
@@ -161,28 +197,30 @@ are the hdd ones: great <= 0.80, good <= 0.95, market <= 1.10, else poor. This
 is the "spec value per dollar": more RAM or storage for the same price raises
 `expected` and lowers the ratio.
 
-**Window.** Whatever the item store holds for the source, capped at 30 days:
+**Window.** The reference reads only non-eBay items, so the window is the
+Shopify one: listings stay while the store lists them and are capped by the
+30-day `SeenAt` bound, as in `internal/valuation/hdd.StoreSource`. eBay
+listings (purged 6h after last seen, License 8.1(b)) are scored when listed
+and are not in any window.
 
-- eBay listings are purged 6h after they were last seen (License 8.1(b)), so
-  their window is "listed now". There is no 30-day history of them.
-- Shopify listings stay while the store lists them and are capped by the 30-day
-  `SeenAt` bound, as in `internal/valuation/hdd.StoreSource`.
+**Minimum sample: 5 other non-eBay comparables**, config
+`minReferenceSamples`. hdd uses 3, but a compute key pools four conditions
+through assumed factors and, for sff/server, assumed credits, so it needs more.
 
-**Minimum sample: 5 other comparables**, config `minReferenceSamples`. hdd uses
-3, but a compute key pools four conditions through assumed factors and, for
-sff/server, assumed credits, so it needs more.
-
-**Below the minimum: no score.** Verdict `unknown-no-reference`, no ratio. No
-class-level fallback: the median of "all sff" mixes a $90 M700 with a $600
+**Below the minimum: no score.** Verdict `unknown-no-reference`, no ratio,
+for an eBay or a store listing alike. The item is logged and counted in the
+outcome `below_min_samples` (below). There is **no fallback to eBay data** at
+any level, however thin the non-eBay sample is, and no class-level fallback: the median of "all sff" mixes a $90 M700 with a $600
 MS-01, and would emit a confident verdict that is mostly a statement about
 which model the listing is.
 
-**Is 5 reachable?** One eBay poll is one unpaginated search of at most `limit`
-listings (default 50). A broad query ("mini pc") spread over dozens of keys
-will score almost nothing. eBay sources for this category must therefore be
-narrow, one per product family ("thinkcentre tiny m920q"), where 50 results
-fall into a handful of keys. The unscored-by-reason counts below are how we
-find out, and how a query gets split or dropped.
+**Is 5 reachable?** Only the non-eBay count matters, so the eBay query shape
+no longer decides it; the stores do (see above). eBay sources should still be
+narrow, one per product family ("thinkcentre tiny m920q"), so the 50 rows of an
+unpaginated search fall into few keys and are not wasted on auctions and
+accessories. The `below_min_samples` count per key is how we learn which
+model keys need a non-eBay source, and which eBay queries are not worth
+polling.
 
 **New-on-sale.** New listings are scored like the rest. A single store's own
 mini PC has one listing per model and will normally never reach the minimum;
@@ -201,7 +239,8 @@ failing to score everything. Required in slices 1 and 2:
 - Every ingest pass logs one line per source: fetched, stored, and skipped by
   reason (the out-of-scope reasons of section 1, plus `no_price`).
 - Every surface pass counts stored items by outcome: `scored`,
-  `no_model_key`, `below_min_samples`, `auction`, `bundle`, `non_usd`,
+  `no_model_key`, `below_min_samples` (no verdict: fewer than the minimum
+non-eBay comparables), `auction`, `bundle`, `non_usd`,
   `spec_unknown` (sff/server with RAM or storage absent, or storage of mixed or
   unknown kind), `filtered_condition`,
   `credit_exceeds_price`. Exported as
@@ -218,7 +257,7 @@ scored. "Offer-only" = no category: offers accumulate, no items.
 
 | Source | Kind | Verdict 2026-12-15 | Work needed |
 |---|---|---|---|
-| eBay Browse | listing, all four classes | YES (already in use for hdd); median use is open question 1 | code: category ids, shared call budget |
+| eBay Browse | listing, all four classes; **scored against the non-eBay reference, never a reference source** (owner decision 2026-12-18) | YES (already in use for hdd) | code: category ids, shared call budget |
 | Beelink (bee-link.com) | listing, `sff`, new | YES: `/products.json` returned JSON; boilerplate ToS allowed by owner ruling 2026-12-15 | config, plus `defaultCondition: new` |
 | Minisforum (store.minisforum.com) | listing, `sff`, new | Terms covered by the ruling; **mechanically unconfirmed** (`/products.json` answered 429 twice, never seen) | config, after one successful probe |
 | serverpartdeals | listing, `server` | Allowed (live for hdd), **server contents not inspected**: its `/collections.json` also lists server collections (e.g. `enterprise-data-center-server`, 42 products; checked 2026-12-15, contents not inspected) | config: a second source entry scoped by `collections`, on a host that rate limits hard |
@@ -284,9 +323,15 @@ independent.
    with a fixture source through ingest into the memory store to `/search`,
    asserting stored attributes and the per-reason skip counts.
 2. **Reference and score.** `internal/valuation/compute`, verdicts on the
-   surface, outcome counters and metric. **Blocked on open question 1.**
+   surface, outcome counters and metric. The reference reads non-eBay items
+   only (section 3); no `referenceComparable` switch. Useful with eBay only
+   after slice 3, and only for keys slice 4 populates.
    *Tests:* worked medians with exact ratios per class; L excluded from its own
-   reference; 4 comparables give `unknown-no-reference` and 5 give a verdict;
+   reference; an eBay item with the same key and price never changes any
+   reference (median unchanged with and without it), yet is itself scored
+   against a non-eBay reference; a key with 5 eBay and 4 non-eBay comparables
+   gives `unknown-no-reference` and counts `below_min_samples`;
+   4 comparables give `unknown-no-reference` and 5 give a verdict;
    no class fallback; auctions neither scored nor comparable; each condition
    factor; outcome counts sum to items considered; a watch with
    `strong_verdicts: [great]` fires on the fixture's great item only.
@@ -315,31 +360,24 @@ independent.
 
 ## 7. Open questions
 
-1. **May nagus compute a median from eBay listings at all?** The eBay API
-   License Agreement (read 2026-12-15 at
-   `https://edp.ebay.com/join/api-license-agreement`) says in s.9.5 that a
-   developer may not "Use eBay Content, either alone or in combination with
-   third-party information, to suggest or model prices for items listed on eBay
-   Site", and in s.8.1.4.1 that eBay's "express prior written permission" is
-   needed for use that "enables derivation of" items including "Average selling
-   price or gross merchandise sold for any eBay category". The reference in
-   section 3, chosen by the owner before these clauses were read, looks like
-   s.9.5's case. The same question applies to the live hdd category, whose
-   `StoreSource` median includes eBay listings today. This is a reading of the
-   text, not legal advice.
-   The clause text was read by a fetch agent from eBay's mirror; the
-   agreement's date is unconfirmed, and its numbering differs from the
-   "8.1(b)" cited elsewhere in this repo. A human should read it before acting.
+1. **eBay and the reference: DECIDED 2026-12-18 (nagus-onw), "Non-eBay
+   model, compare eBay".** The question was whether nagus may compute a median
+   from eBay listings. The eBay API License Agreement (read 2026-12-15 at
+   `https://edp.ebay.com/join/api-license-agreement`, by a fetch agent;
+   unconfirmed date; not legal advice) bars, in s.9.5, using eBay Content
+   "either alone or in combination with third-party information, to suggest
+   or model prices for items listed on eBay Site", and, in s.8.1.4.1, deriving
+   an "Average selling price ... for any eBay category" without eBay's
+   "express prior written permission". The owner chose: reference prices are
+   built only from non-eBay data; eBay listings are scored against it but
+   never feed it; no permission request to eBay. Section 3 implements this.
+   Residual, for the owner's awareness only: scoring an eBay listing still
+   computes an expected price for an eBay item, which the owner has judged
+   acceptable.
 
-   *Recommendation:* ask eBay for the written permission s.8.1.4 provides for,
-   and until it or an owner decision exists keep eBay listings **out of the
-   comparable set**, behind a per-source `referenceComparable` switch; review
-   hdd the same way. Excluding them is only a partial mitigation: scoring an
-   eBay listing against a non-eBay reference still computes `expected(L)` for
-   an eBay item "in combination with third-party information". The cost is
-   large: v1's other listing sources are mostly one-listing-per-model stores,
-   so almost nothing would get a verdict. If the owner accepts the risk,
-   section 3 works as written with eBay included.
+   **The live hdd category needs the same fix**, as a separate MR under
+   nagus-onw: `internal/valuation/hdd.StoreSource` medians over items that
+   include eBay listings today. Nothing in hdd changes in this design.
 2. **Condition factors and RAM/storage credits** (section 3) are made-up
    starting values. *Recommendation:* ship them as config and revise after a
    month of scored listings; nothing to decide now.
