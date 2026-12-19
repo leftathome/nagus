@@ -96,10 +96,10 @@ func TestComputeEndToEndFixtureSourceToSearch(t *testing.T) {
 		t.Errorf("beelink 32/1000 row = %+v", r)
 	}
 	// The listing states Refurbished, which beats the source's default of new.
-	if r := byKey["M920q i5-8500T|16|256"]; r.Condition != "refurb" || r.Details["nvme_slots"] != "1" {
+	if r := byKey["M920q i5-8500T|16|256"]; r.Condition != "refurb" || r.Details["nvme_slots"] != "" {
 		t.Errorf("m920q row = %+v", r)
 	}
-	if r := byKey["Raspberry Pi 5 8GB|8|0"]; r.Condition != "new" || r.Details["compute_class"] != "sbc" {
+	if r := byKey["Raspberry Pi 5 8GB|8|0"]; r.Condition != "new" || r.Details["compute_class"] != "sbc" || r.Details["nvme_slots"] != "0" {
 		t.Errorf("pi5 row = %+v", r)
 	}
 }

@@ -45,10 +45,9 @@ func sbc(model, pattern, chip, gen string) modelEntry {
 // models is tried in order; the first match wins, so a longer name precedes
 // the shorter one it contains.
 //
-// nvme/bays are filled ONLY for the entries below that carry them, from the
-// vendors' published specifications, and only for chassis whose M.2/bay
-// layout does not vary by SKU. Every other model leaves them absent. Rows
-// are added when someone has checked a manual (design section 2).
+// nvme/bays are filled ONLY for the entries below that carry them. Every other
+// model leaves them absent; rows are added when someone has checked a manual
+// (design section 2).
 var models = func() []modelEntry {
 	var t []modelEntry
 	// mac
@@ -66,27 +65,17 @@ var models = func() []modelEntry {
 		sbc("Rock 5B", `\brock\s?5b\b`, "RK3588", "rk3588"),
 	)
 	// The Raspberry Pi 5 has no M.2 slot of its own (PCIe is exposed on an FFC
-	// connector for a HAT), so its count is a checked 0.
+	// connector for a HAT), so its count is a 0. It is the only row filled.
 	for i := range t {
 		if t[i].model == "Raspberry Pi 5" {
 			t[i].nvme = 0
 		}
 	}
 	// sff: ThinkCentre Tiny (q suffix), EliteDesk/ProDesk Mini, OptiPlex Micro.
-	for _, m := range []struct{ id, pat string }{
-		{"M710q", `\bm710q\b`},
-		{"M720q", `\bm720q\b`},
-		{"M910q", `\bm910q\b`},
-		{"M920q", `\bm920q\b`},
-		{"M70q", `\bm70q\b`},
-		{"M75q", `\bm75q\b`},
-		{"M90q", `\bm90q\b`},
-	} {
-		e := entry(ClassSFF, m.id, m.pat)
-		// Lenovo PSREF: one M.2 2280 NVMe slot and one 2.5in bay on these Tiny
-		// models (the PCIe slot options are not counted).
-		e.nvme, e.bays = 1, 1
-		t = append(t, e)
+	for _, id := range []string{"M710q", "M720q", "M910q", "M920q", "M70q", "M75q", "M90q"} {
+		// nvme/bays stay unset: several of these span generations whose slot
+		// counts differ, and nobody has checked them (design section 2).
+		t = append(t, entry(ClassSFF, id, `\b`+strings.ToLower(id)+`\b`))
 	}
 	{
 		e := entry(ClassSFF, "", `\b(elitedesk|prodesk)\s*(\d{3})\s*g([3-9])\s*(?:mini|dm|desktop mini)\b`)
@@ -120,9 +109,16 @@ var models = func() []modelEntry {
 	}
 	t = append(t, entry(ClassSFF, "NUC", `\b(?:intel\s*)?nuc\s?\d{0,2}\b`))
 	// server: Dell PowerEdge and HPE ProLiant. Bay counts vary by SKU, so they
-	// are read from the listing, never from here.
+	// are read from the listing, never from here. A bare R-number is a Dell
+	// server, but a bare T-number is also a ThinkPad or an HP thin client, so
+	// the T series needs "PowerEdge" or "Dell" in front.
 	{
-		e := entry(ClassServer, "", `\b(?:poweredge\s*)?([rt])(420|430|440|520|540|620|630|640|720|730|740|820|830)(xd)?\b`)
+		e := entry(ClassServer, "", `\b(?:(?:dell\s+)?poweredge\s*)?(r)(420|430|440|520|540|620|630|640|720|730|740|820|830)(xd)?\b`)
+		e.build = func(m []string) string { return strings.ToUpper(m[1]) + m[2] + strings.ToLower(m[3]) }
+		t = append(t, e)
+	}
+	{
+		e := entry(ClassServer, "", `\b(?:(?:dell\s+)?poweredge|dell)\s*(t)(430|440|630|640)(xd)?\b`)
 		e.build = func(m []string) string { return strings.ToUpper(m[1]) + m[2] + strings.ToLower(m[3]) }
 		t = append(t, e)
 	}
@@ -198,8 +194,10 @@ func findChip(cls, text string) (chip, gen string) {
 	if m := coreRe.FindStringSubmatch(text); m != nil {
 		sfx := strings.ToUpper(m[3])
 		digits := m[2]
+		// 4-digit SKUs lead with the generation (8500T is 8th), except 11th
+		// gen and later, whose 4-digit SKUs start with 1 (1165G7, 1235U).
 		g := digits[:1]
-		if len(digits) == 5 {
+		if len(digits) == 5 || digits[0] == '1' {
 			g = digits[:2]
 		}
 		return "i" + m[1] + "-" + digits + sfx, "intel-" + g

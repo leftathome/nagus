@@ -376,10 +376,15 @@ Where the code made a choice the design left open (nagus-bo5z):
   generation. A lone Mac size, or a Mac without a chip, has no `model_key`.
 - **SBC kits** (`kit`, `bundle`, `with case/PSU/card`) are `bundle=true`, and a
   kit's storage is unknown (absent); a bare board is `storage_gb` 0.
-- **`nvme_slots` / `drive_bays`** are filled only for the ThinkCentre Tiny
-  models (1 and 1) and the Raspberry Pi 5 (0 NVMe); server bays are read from
-  the listing (`8 bay`, `12x3.5`). Every other row is absent until someone
-  checks its manual.
+- **`nvme_slots` / `drive_bays`** are filled only for the Raspberry Pi 5 (0
+  NVMe); server bays are read from the listing (`8 bay`, `12x3.5`). Every
+  other row is absent until someone checks its manual: the ThinkCentre Tiny
+  models span generations whose slot counts differ, and nothing was read for
+  them in slice 1.
+- **A part noun rejects a listing even when it names a known model**
+  (`M920q Motherboard`, `Pi 5 Active Cooler`), unless a "with/incl/+" precedes
+  it (a bundle). The T-series PowerEdge needs "PowerEdge" or "Dell" in front,
+  so a ThinkPad or HP thin client `T440`/`t630` is not a server.
 - **Condition:** eBay 2000, 2010, 2020, 2030 and 2500 map to `refurb`; the
   Shopify words (`Refurbished`, `Used`, `New`) map the same; a bare "new" in a
   title is not a statement (only `brand new`, `sealed`, `new in box`).

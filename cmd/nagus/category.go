@@ -460,10 +460,6 @@ func buildIngester(s SourceConfig, cc CategoryConfig, st store.Store, o category
 
 // buildSourceIngester is buildIngester without the URL policy.
 func buildSourceIngester(s SourceConfig, cc CategoryConfig, st store.Store, o categoryOpts) (*pipeline.Ingester, error) {
-	conn, err := buildConnectorForSource(s, cc, o)
-	if err != nil {
-		return nil, err
-	}
 	if s.DefaultCondition != "" && s.Category != "compute" {
 		return nil, fmt.Errorf("source %q: defaultCondition applies to compute sources only", s.Name)
 	}
@@ -471,6 +467,10 @@ func buildSourceIngester(s SourceConfig, cc CategoryConfig, st store.Store, o ca
 		// The eBay connector would search "internal hard drive" with hdd's
 		// category ids; compute's eBay wiring is slice 3 (nagus-hw6f).
 		return nil, fmt.Errorf("source %q: eBay is not wired for compute yet (nagus-hw6f)", s.Name)
+	}
+	conn, err := buildConnectorForSource(s, cc, o)
+	if err != nil {
+		return nil, err
 	}
 	if s.WineShipsTo != nil && s.Category != "wine" {
 		return nil, fmt.Errorf("source %q: wineShipsTo applies to wine sources only", s.Name)

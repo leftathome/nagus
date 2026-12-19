@@ -62,10 +62,10 @@ func TestExtractClasses(t *testing.T) {
 			"sff ebay", title("Lenovo ThinkCentre M920q Tiny i5-8500T 16GB RAM 256GB NVMe SSD Win 11"),
 			map[string]string{
 				"compute_class": "sff", "model": "M920q", "chip": "i5-8500T", "chip_gen": "intel-8",
-				"ram_gb": "16", "storage_gb": "256", "storage_kind": "ssd", "nvme_slots": "1", "drive_bays": "1",
+				"ram_gb": "16", "storage_gb": "256", "storage_kind": "ssd",
 				"model_key": "M920q i5-8500T", "listing_format": "fixed",
 			},
-			nil,
+			[]string{"nvme_slots", "drive_bays"}, // unchecked models carry neither
 		},
 		{
 			"sff hp", title("HP EliteDesk 800 G4 Mini i7-8700T 32GB 1TB SSD"),
@@ -195,6 +195,14 @@ func TestExtractOutOfScope(t *testing.T) {
 		{"Synology DS920+ NAS 4-bay", ReasonStorageAppliance},
 		{"NetApp DS4246 disk shelf", ReasonStorageAppliance},
 		{"Vintage computer thing", ReasonUnclassified},
+		// A known model name does not rescue a part.
+		{"Lenovo ThinkCentre M920q Motherboard", ReasonComponent},
+		{"Dell PowerEdge R730 System Board", ReasonComponent},
+		{"Lenovo M920q CPU fan heatsink", ReasonAccessory},
+		{"Official Raspberry Pi 5 Active Cooler", ReasonAccessory},
+		// Thin clients and ThinkPads share the T-number shape of a PowerEdge.
+		{"HP t630 Thin Client 4GB 16GB", ReasonUnclassified},
+		{"Lenovo T440 i5-4300U 8GB", ReasonUnclassified},
 	} {
 		t.Run(c.title, func(t *testing.T) {
 			_, _, err := extract(t, New(), title(c.title))
@@ -215,6 +223,8 @@ func TestExtractKeepsSystemsMentioningParts(t *testing.T) {
 		"Dell PowerEdge R730 Server 64GB RAM 2x 750W power supply 2 x 480GB SSD",
 		"Raspberry Pi 5 8GB with case and power supply",
 		"Dell R730 with rails and bezel 2x E5-2680 v4",
+		"Raspberry Pi 5 8GB with Active Cooler",
+		"Dell PowerEdge T440 server 2x Silver 4114",
 		"HP EliteDesk 800 G4 Mini with new SSD installed",
 	} {
 		if _, _, err := extract(t, New(), title(tt)); err != nil {
@@ -225,8 +235,8 @@ func TestExtractKeepsSystemsMentioningParts(t *testing.T) {
 
 func TestExtractNoPrice(t *testing.T) {
 	_, err := New().Extract(context.Background(), listing.Sanitized{SourceID: "s", SourceKey: "k", Title: "Raspberry Pi 5 8GB"})
-	if !errors.Is(err, ErrNoPrice) || errors.Is(err, listing.ErrNotInCategory) {
-		t.Fatalf("err = %v, want ErrNoPrice and not out-of-category", err)
+	if !errors.Is(err, ErrNoPrice) || !errors.Is(err, listing.ErrNotInCategory) {
+		t.Fatalf("err = %v, want ErrNoPrice, which also removes a stored copy", err)
 	}
 }
 
