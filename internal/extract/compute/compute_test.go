@@ -58,54 +58,119 @@ func title(s string) listing.Sanitized { return listing.Sanitized{Title: s} }
 
 func TestExtractClasses(t *testing.T) {
 	check(t, []tc{
-		{"sff ebay", title("Lenovo ThinkCentre M920q Tiny i5-8500T 16GB RAM 256GB NVMe SSD Win 11"),
-			map[string]string{"compute_class": "sff", "model": "M920q", "chip": "i5-8500T", "chip_gen": "intel-8",
+		{
+			"sff ebay", title("Lenovo ThinkCentre M920q Tiny i5-8500T 16GB RAM 256GB NVMe SSD Win 11"),
+			map[string]string{
+				"compute_class": "sff", "model": "M920q", "chip": "i5-8500T", "chip_gen": "intel-8",
 				"ram_gb": "16", "storage_gb": "256", "storage_kind": "ssd", "nvme_slots": "1", "drive_bays": "1",
-				"model_key": "M920q i5-8500T", "listing_format": "fixed"}, nil},
-		{"sff hp", title("HP EliteDesk 800 G4 Mini i7-8700T 32GB 1TB SSD"),
-			map[string]string{"compute_class": "sff", "model": "EliteDesk 800 G4 Mini", "chip": "i7-8700T",
-				"ram_gb": "32", "storage_gb": "1000", "storage_kind": "ssd", "model_key": "EliteDesk 800 G4 Mini i7-8700T"},
-			[]string{"nvme_slots", "drive_bays"}},
-		{"sff optiplex", title("Dell OptiPlex 7060 Micro i5-8500T 8GB DDR4 256GB SSD"),
-			map[string]string{"model": "OptiPlex 7060 Micro", "ram_gb": "8", "storage_gb": "256"}, nil},
-		{"sff 12th gen", title("Beelink SER5 Mini PC Ryzen 5 5600U 16GB 500GB"),
-			map[string]string{"model": "Beelink SER5", "chip": "Ryzen 5 5600U", "ram_gb": "16", "storage_gb": "500",
-				"model_key": "Beelink SER5 Ryzen 5 5600U"}, []string{"chip_gen", "storage_kind"}},
-		{"sff 5-digit core", title("Minisforum MS-01 i9-13900H 32GB 1TB"),
-			map[string]string{"model": "Minisforum MS-01", "chip": "i9-13900H", "chip_gen": "intel-13"}, nil},
-		{"server dual xeon", title("Dell PowerEdge R730 Server 2x E5-2680 v4 128GB RAM 8x 2.5\" 2x 480GB SSD"),
-			map[string]string{"compute_class": "server", "model": "R730", "chip": "2x E5-2680 v4", "chip_gen": "xeon-e5-v4",
+				"model_key": "M920q i5-8500T", "listing_format": "fixed",
+			},
+			nil,
+		},
+		{
+			"sff hp", title("HP EliteDesk 800 G4 Mini i7-8700T 32GB 1TB SSD"),
+			map[string]string{
+				"compute_class": "sff", "model": "EliteDesk 800 G4 Mini", "chip": "i7-8700T",
+				"ram_gb": "32", "storage_gb": "1000", "storage_kind": "ssd", "model_key": "EliteDesk 800 G4 Mini i7-8700T",
+			},
+			[]string{"nvme_slots", "drive_bays"},
+		},
+		{
+			"sff optiplex", title("Dell OptiPlex 7060 Micro i5-8500T 8GB DDR4 256GB SSD"),
+			map[string]string{"model": "OptiPlex 7060 Micro", "ram_gb": "8", "storage_gb": "256"},
+			nil,
+		},
+		{
+			"sff 12th gen", title("Beelink SER5 Mini PC Ryzen 5 5600U 16GB 500GB"),
+			map[string]string{
+				"model": "Beelink SER5", "chip": "Ryzen 5 5600U", "ram_gb": "16", "storage_gb": "500",
+				"model_key": "Beelink SER5 Ryzen 5 5600U",
+			},
+			[]string{"chip_gen", "storage_kind"},
+		},
+		{
+			"sff 5-digit core", title("Minisforum MS-01 i9-13900H 32GB 1TB"),
+			map[string]string{"model": "Minisforum MS-01", "chip": "i9-13900H", "chip_gen": "intel-13"},
+			nil,
+		},
+		{
+			"server dual xeon", title("Dell PowerEdge R730 Server 2x E5-2680 v4 128GB RAM 8x 2.5\" 2x 480GB SSD"),
+			map[string]string{
+				"compute_class": "server", "model": "R730", "chip": "2x E5-2680 v4", "chip_gen": "xeon-e5-v4",
 				"ram_gb": "128", "storage_gb": "960", "storage_kind": "ssd", "drive_bays": "8",
-				"model_key": "R730 2x E5-2680 v4"}, []string{"nvme_slots"}},
-		{"server dual word", title("Dell R730xd 12 Bay Dual Xeon E5-2650 v3 64GB 4x 4TB HDD"),
-			map[string]string{"model": "R730xd", "chip": "2x E5-2650 v3", "drive_bays": "12", "ram_gb": "64",
-				"storage_gb": "16000", "storage_kind": "hdd"}, nil},
-		{"server socket count unstated", title("Dell PowerEdge R630 Xeon E5-2680 v4 64GB"),
-			map[string]string{"model": "R630"}, []string{"chip", "model_key"}},
-		{"server hpe", title("HPE ProLiant DL380 Gen10 2x Silver 4114 96GB 1U rack server"),
-			map[string]string{"model": "DL380 Gen10", "chip": "2x Silver 4114", "chip_gen": "xeon-scalable-1"}, nil},
-		{"server keyword only", title("Supermicro 1U rackmount server X10 128GB"),
-			map[string]string{"compute_class": "server"}, []string{"model", "model_key"}},
-		{"sbc", title("Raspberry Pi 5 8GB"),
-			map[string]string{"compute_class": "sbc", "model": "Raspberry Pi 5", "chip": "BCM2712", "ram_gb": "8",
-				"storage_gb": "0", "nvme_slots": "0", "model_key": "Raspberry Pi 5 8GB"},
-			[]string{"bundle", "storage_kind", "drive_bays"}},
-		{"sbc kit is a bundle with unknown storage", title("Raspberry Pi 5 8GB Starter Kit with case, power supply"),
-			map[string]string{"bundle": "true", "ram_gb": "8"}, []string{"storage_gb"}},
-		{"sbc orange", title("Orange Pi 5 Plus 16GB with 256GB eMMC"),
-			map[string]string{"model": "Orange Pi 5 Plus", "chip": "RK3588", "ram_gb": "16", "storage_gb": "256", "storage_kind": "ssd"}, nil},
-		{"sbc ram unknown", title("Raspberry Pi 5 board"),
-			map[string]string{"model": "Raspberry Pi 5"}, []string{"ram_gb", "model_key"}},
-		{"mac mini", title("Apple Mac mini M4 Pro 24GB 512GB SSD 2024"),
-			map[string]string{"compute_class": "mac", "model": "Mac mini", "chip": "M4 Pro", "chip_gen": "apple-m4",
-				"ram_gb": "24", "storage_gb": "512", "model_key": "Mac mini M4 Pro 24GB 512GB"},
-			[]string{"storage_kind", "nvme_slots", "drive_bays"}},
-		{"mac studio tb", title("Mac Studio M2 Max 32GB 1TB"),
-			map[string]string{"model": "Mac Studio", "model_key": "Mac Studio M2 Max 32GB 1TB"}, nil},
-		{"mac key needs every part", title("Apple Mac mini M2 8GB"),
-			map[string]string{"chip": "M2"}, []string{"ram_gb", "storage_gb", "model_key"}}, // one unlabeled size is ambiguous
-		{"mac key with labelled ram", title("Apple Mac mini M2 8GB RAM"),
-			map[string]string{"ram_gb": "8"}, []string{"storage_gb", "model_key"}},
+				"model_key": "R730 2x E5-2680 v4",
+			},
+			[]string{"nvme_slots"},
+		},
+		{
+			"server dual word", title("Dell R730xd 12 Bay Dual Xeon E5-2650 v3 64GB 4x 4TB HDD"),
+			map[string]string{
+				"model": "R730xd", "chip": "2x E5-2650 v3", "drive_bays": "12", "ram_gb": "64",
+				"storage_gb": "16000", "storage_kind": "hdd",
+			},
+			nil,
+		},
+		{
+			"server socket count unstated", title("Dell PowerEdge R630 Xeon E5-2680 v4 64GB"),
+			map[string]string{"model": "R630"},
+			[]string{"chip", "model_key"},
+		},
+		{
+			"server hpe", title("HPE ProLiant DL380 Gen10 2x Silver 4114 96GB 1U rack server"),
+			map[string]string{"model": "DL380 Gen10", "chip": "2x Silver 4114", "chip_gen": "xeon-scalable-1"},
+			nil,
+		},
+		{
+			"server keyword only", title("Supermicro 1U rackmount server X10 128GB"),
+			map[string]string{"compute_class": "server"},
+			[]string{"model", "model_key"},
+		},
+		{
+			"sbc", title("Raspberry Pi 5 8GB"),
+			map[string]string{
+				"compute_class": "sbc", "model": "Raspberry Pi 5", "chip": "BCM2712", "ram_gb": "8",
+				"storage_gb": "0", "nvme_slots": "0", "model_key": "Raspberry Pi 5 8GB",
+			},
+			[]string{"bundle", "storage_kind", "drive_bays"},
+		},
+		{
+			"sbc kit is a bundle with unknown storage", title("Raspberry Pi 5 8GB Starter Kit with case, power supply"),
+			map[string]string{"bundle": "true", "ram_gb": "8"},
+			[]string{"storage_gb"},
+		},
+		{
+			"sbc orange", title("Orange Pi 5 Plus 16GB with 256GB eMMC"),
+			map[string]string{"model": "Orange Pi 5 Plus", "chip": "RK3588", "ram_gb": "16", "storage_gb": "256", "storage_kind": "ssd"},
+			nil,
+		},
+		{
+			"sbc ram unknown", title("Raspberry Pi 5 board"),
+			map[string]string{"model": "Raspberry Pi 5"},
+			[]string{"ram_gb", "model_key"},
+		},
+		{
+			"mac mini", title("Apple Mac mini M4 Pro 24GB 512GB SSD 2024"),
+			map[string]string{
+				"compute_class": "mac", "model": "Mac mini", "chip": "M4 Pro", "chip_gen": "apple-m4",
+				"ram_gb": "24", "storage_gb": "512", "model_key": "Mac mini M4 Pro 24GB 512GB",
+			},
+			[]string{"storage_kind", "nvme_slots", "drive_bays"},
+		},
+		{
+			"mac studio tb", title("Mac Studio M2 Max 32GB 1TB"),
+			map[string]string{"model": "Mac Studio", "model_key": "Mac Studio M2 Max 32GB 1TB"},
+			nil,
+		},
+		{
+			"mac key needs every part", title("Apple Mac mini M2 8GB"),
+			map[string]string{"chip": "M2"},
+			[]string{"ram_gb", "storage_gb", "model_key"},
+		}, // one unlabeled size is ambiguous
+		{
+			"mac key with labelled ram", title("Apple Mac mini M2 8GB RAM"),
+			map[string]string{"ram_gb": "8"},
+			[]string{"storage_gb", "model_key"},
+		},
 	})
 }
 
@@ -168,41 +233,88 @@ func TestExtractNoPrice(t *testing.T) {
 // Unknown is absent; none is a present 0, and only when the listing says so.
 func TestUnknownVersusNone(t *testing.T) {
 	check(t, []tc{
-		{"silent listing", title("Lenovo ThinkCentre M920q Tiny i5-8500T"),
-			nil, []string{"ram_gb", "storage_gb", "storage_kind"}},
-		{"barebone", title("Lenovo ThinkCentre M920q Tiny i5-8500T barebone"),
-			map[string]string{"ram_gb": "0", "storage_gb": "0"}, []string{"storage_kind"}},
-		{"no ram no ssd", title("Dell OptiPlex 7060 Micro i5-8500T no RAM no SSD"),
-			map[string]string{"ram_gb": "0", "storage_gb": "0"}, nil},
-		{"no ram only", title("HP EliteDesk 800 G4 Mini i5-8500T, no RAM, 256GB SSD"),
-			map[string]string{"ram_gb": "0", "storage_gb": "256"}, nil},
-		{"no ssd/hdd", title("Dell PowerEdge R730 64GB no SSD/HDD 2x E5-2680 v4"),
-			map[string]string{"ram_gb": "64", "storage_gb": "0"}, nil},
+		{
+			"silent listing", title("Lenovo ThinkCentre M920q Tiny i5-8500T"),
+			nil,
+			[]string{"ram_gb", "storage_gb", "storage_kind"},
+		},
+		{
+			"barebone", title("Lenovo ThinkCentre M920q Tiny i5-8500T barebone"),
+			map[string]string{"ram_gb": "0", "storage_gb": "0"},
+			[]string{"storage_kind"},
+		},
+		{
+			"no ram no ssd", title("Dell OptiPlex 7060 Micro i5-8500T no RAM no SSD"),
+			map[string]string{"ram_gb": "0", "storage_gb": "0"},
+			nil,
+		},
+		{
+			"no ram only", title("HP EliteDesk 800 G4 Mini i5-8500T, no RAM, 256GB SSD"),
+			map[string]string{"ram_gb": "0", "storage_gb": "256"},
+			nil,
+		},
+		{
+			"no ssd/hdd", title("Dell PowerEdge R730 64GB no SSD/HDD 2x E5-2680 v4"),
+			map[string]string{"ram_gb": "64", "storage_gb": "0"},
+			nil,
+		},
 	})
 }
 
 func TestSpecParsing(t *testing.T) {
 	check(t, []tc{
-		{"labelled in any order", title("M920q i5-8500T SSD 512GB RAM 16GB"),
-			map[string]string{"ram_gb": "16", "storage_gb": "512"}, nil},
-		{"count x size ram", title("PowerEdge R730 2x E5-2680 v4 4x16GB DDR4 ECC"),
-			map[string]string{"ram_gb": "64"}, []string{"storage_gb"}},
-		{"gigabit is not capacity", title("M920q i5-8500T 10GbE 6Gb/s 16GB 256GB NVMe"),
-			map[string]string{"ram_gb": "16", "storage_gb": "256"}, nil},
-		{"gpu memory is not ram", title("Mini PC M920q i5-8500T 8GB GPU 16GB RAM"),
-			map[string]string{"ram_gb": "16"}, nil},
-		{"mixed kind", title("R730 2x E5-2680 v4 128GB 2x 480GB SSD 4x 4TB HDD"),
-			map[string]string{"storage_gb": "16960", "storage_kind": "mixed"}, nil},
-		{"unlabeled pair", title("Mac mini M2 16GB 512GB"),
-			map[string]string{"ram_gb": "16", "storage_gb": "512"}, nil},
-		{"unlabeled pair out of order is left unknown", title("Mac mini M2 512GB 16GB"),
-			nil, []string{"ram_gb", "storage_gb"}},
-		{"out of range ram is absent", title("M920q i5-8500T 9000GB RAM"),
-			nil, []string{"ram_gb"}},
-		{"variant read first", listing.Sanitized{Title: "Beelink SER5 Mini PC Ryzen 5 5600U", Aspects: map[string]string{"variant": "16GB RAM / 500GB SSD"}},
-			map[string]string{"ram_gb": "16", "storage_gb": "500", "storage_kind": "ssd"}, nil},
-		{"variant pair", listing.Sanitized{Title: "Beelink SER5 Mini PC Ryzen 5 5600U", Aspects: map[string]string{"variant": "16GB / 500GB"}},
-			map[string]string{"ram_gb": "16", "storage_gb": "500"}, []string{"storage_kind"}},
+		{
+			"labelled in any order", title("M920q i5-8500T SSD 512GB RAM 16GB"),
+			map[string]string{"ram_gb": "16", "storage_gb": "512"},
+			nil,
+		},
+		{
+			"count x size ram", title("PowerEdge R730 2x E5-2680 v4 4x16GB DDR4 ECC"),
+			map[string]string{"ram_gb": "64"},
+			[]string{"storage_gb"},
+		},
+		{
+			"gigabit is not capacity", title("M920q i5-8500T 10GbE 6Gb/s 16GB 256GB NVMe"),
+			map[string]string{"ram_gb": "16", "storage_gb": "256"},
+			nil,
+		},
+		{
+			"gpu memory is not ram", title("Mini PC M920q i5-8500T 8GB GPU 16GB RAM"),
+			map[string]string{"ram_gb": "16"},
+			nil,
+		},
+		{
+			"mixed kind", title("R730 2x E5-2680 v4 128GB 2x 480GB SSD 4x 4TB HDD"),
+			map[string]string{"storage_gb": "16960", "storage_kind": "mixed"},
+			nil,
+		},
+		{
+			"unlabeled pair", title("Mac mini M2 16GB 512GB"),
+			map[string]string{"ram_gb": "16", "storage_gb": "512"},
+			nil,
+		},
+		{
+			"unlabeled pair out of order is left unknown", title("Mac mini M2 512GB 16GB"),
+			nil,
+			[]string{"ram_gb", "storage_gb"},
+		},
+		{
+			"out of range ram is absent", title("M920q i5-8500T 9000GB RAM"),
+			nil,
+			[]string{"ram_gb"},
+		},
+		{
+			"variant read first",
+			listing.Sanitized{Title: "Beelink SER5 Mini PC Ryzen 5 5600U", Aspects: map[string]string{"variant": "16GB RAM / 500GB SSD"}},
+			map[string]string{"ram_gb": "16", "storage_gb": "500", "storage_kind": "ssd"},
+			nil,
+		},
+		{
+			"variant pair",
+			listing.Sanitized{Title: "Beelink SER5 Mini PC Ryzen 5 5600U", Aspects: map[string]string{"variant": "16GB / 500GB"}},
+			map[string]string{"ram_gb": "16", "storage_gb": "500"},
+			[]string{"storage_kind"},
+		},
 	})
 }
 
@@ -274,8 +386,10 @@ func TestAttributesAreConstrained(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	allowed := map[string]bool{"compute_class": true, "model": true, "chip": true, "chip_gen": true, "ram_gb": true,
-		"storage_gb": true, "nvme_slots": true, "model_key": true, "listing_format": true}
+	allowed := map[string]bool{
+		"compute_class": true, "model": true, "chip": true, "chip_gen": true, "ram_gb": true,
+		"storage_gb": true, "nvme_slots": true, "model_key": true, "listing_format": true,
+	}
 	for k, v := range at {
 		if !allowed[k] {
 			t.Errorf("unexpected attribute %s=%q", k, v)

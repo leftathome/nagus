@@ -6,6 +6,29 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **compute category, slice 1: extractor and unscored bundle** (nagus-bo5z;
+  design `docs/design/2026-12-15-compute-category.md`). `internal/extract/compute`
+  reads servers, SFF PCs, SBCs and Mac mini / Studio listings into typed
+  attributes (`compute_class`, `model`, `chip`, `chip_gen`, `ram_gb`,
+  `storage_gb`, `storage_kind`, `nvme_slots`, `drive_bays`, `model_key`,
+  `listing_format`, `bundle`, `discount_pct`, `list_price_cents`). Unknown is
+  absent, never 0; none is a present 0 only when stated. Laptops, all-in-ones,
+  towers, components, accessories, lots, network and storage appliances are
+  skipped with a named reason. Condition adds `open-box` (eBay 1500 is no
+  longer folded into `new`, unlike hdd).
+- Source config key `defaultCondition` (compute sources only): the condition of
+  a listing that states none. Unset means none; nothing is inferred.
+- `category: "compute"` in `config.json` (`categories.compute.budgetCents`
+  caps price). Compute rows surface unranked (`unknown-no-reference`); scoring
+  is slice 2. An eBay source with category compute is refused at startup until
+  slice 3.
+- The serve ingest log line gains `reasons=<reason>:<n>,...` for skips that name
+  a reason.
+- Compute attributes are in the `search_items` row details and are served for
+  ungated sources (closed enums, numbers and compiled table names only).
+
 ## [0.17.6] - 2026-12-18
 
 ### Upgrade notes

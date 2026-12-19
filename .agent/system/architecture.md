@@ -161,9 +161,22 @@ honest answer.
 
 ## Categories
 
-`hdd`, `land`, `wine` and `release` (`cmd/nagus/category.go`). `release`
-carries unpriced facts about upcoming bottlings (TTB label approvals), never
-offers.
+`hdd`, `land`, `wine`, `release` and `compute` (`cmd/nagus/category.go`).
+`release` carries unpriced facts about upcoming bottlings (TTB label
+approvals), never offers.
+
+`compute` (`internal/extract/compute`, `internal/category/compute.go`) is
+unscored until slice 2 (nagus-ly0d): the surface has no `Valuate`, so rows are
+`unknown-no-reference` / `unranked`. Its extractor is regex plus compiled
+tables; a string attribute is a closed enum, a table name, or a canonical form
+built from validated digits. Unknown = attribute absent; none = present `0`
+(only when the listing or the class rule says so). A source may declare
+`defaultCondition` (compute only); nothing else infers a condition. A skip is
+an `*compute.OutOfScope` (matches `listing.ErrNotInCategory`, so a stored copy
+is removed) or `compute.ErrNoPrice`; the serve log line carries
+`reasons=<reason>:<n>,...` for any skip whose error has a `SkipReason()`.
+eBay + compute is refused at startup until slice 3 (nagus-hw6f): the connector
+would search hdd's query and category.
 
 ## Scoring and the reference
 

@@ -670,8 +670,34 @@ func ingestOnceSource(ctx context.Context, ing *pipeline.Ingester) {
 		offers = fmt.Sprintf(" offers=%d offers-expired=%d offers-purged=%d",
 			res.OffersRecorded, res.OffersExpired, res.OffersPurged)
 	}
-	fmt.Fprintf(os.Stderr, "nagus serve: source %s fetched=%d stored=%d purged=%d skipped=%d%s\n",
-		ing.SourceID(), res.Fetched, res.Stored, res.Purged, len(res.Skips), offers)
+	fmt.Fprintf(os.Stderr, "nagus serve: source %s fetched=%d stored=%d purged=%d skipped=%d%s%s\n",
+		ing.SourceID(), res.Fetched, res.Stored, res.Purged, len(res.Skips), skipReasons(res.Skips), offers)
+}
+
+// skipReasons renders " reasons=a:2,b:1" for skips whose error names a reason
+// (interface SkipReason, as the compute extractor's do), so an operator sees
+// WHY a category dropped listings, not only how many. Empty when none do.
+func skipReasons(skips []pipeline.Skip) string {
+	n := map[string]int{}
+	for _, sk := range skips {
+		var r interface{ SkipReason() string }
+		if errors.As(sk.Err, &r) {
+			n[r.SkipReason()]++
+		}
+	}
+	if len(n) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(n))
+	for k := range n {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = fmt.Sprintf("%s:%d", k, n[k])
+	}
+	return " reasons=" + strings.Join(parts, ",")
 }
 
 // --- env helpers (flag defaults seed from env; explicit flags override) ---

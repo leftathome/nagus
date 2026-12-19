@@ -168,6 +168,8 @@ func (e exposure) why(sourceID string) string {
 // number, a date, a flag, or a word from a fixed vocabulary -- and so cannot
 // carry instructions even when the listing behind them was never vetted.
 var constrainedAttrKeys = []string{
+	"compute_class", "model", "chip", "chip_gen", "ram_gb", "storage_gb", "storage_kind",
+	"nvme_slots", "drive_bays", "model_key", "listing_format", "bundle",
 	"capacity_tb", "vintage", "nv", "colour", "bottle_ml", "wine_score", "wine_score_count",
 	"discount_pct", "list_price_cents", "acreage", "approval_date", "published_at",
 	"ship_legal_to", "link_name_verified",

@@ -74,8 +74,13 @@ var models = func() []modelEntry {
 	}
 	// sff: ThinkCentre Tiny (q suffix), EliteDesk/ProDesk Mini, OptiPlex Micro.
 	for _, m := range []struct{ id, pat string }{
-		{"M710q", `\bm710q\b`}, {"M720q", `\bm720q\b`}, {"M910q", `\bm910q\b`}, {"M920q", `\bm920q\b`},
-		{"M70q", `\bm70q\b`}, {"M75q", `\bm75q\b`}, {"M90q", `\bm90q\b`},
+		{"M710q", `\bm710q\b`},
+		{"M720q", `\bm720q\b`},
+		{"M910q", `\bm910q\b`},
+		{"M920q", `\bm920q\b`},
+		{"M70q", `\bm70q\b`},
+		{"M75q", `\bm75q\b`},
+		{"M90q", `\bm90q\b`},
 	} {
 		e := entry(ClassSFF, m.id, m.pat)
 		// Lenovo PSREF: one M.2 2280 NVMe slot and one 2.5in bay on these Tiny

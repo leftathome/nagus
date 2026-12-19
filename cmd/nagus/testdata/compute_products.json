@@ -1,0 +1,134 @@
+{
+ "products": [
+  {
+   "id": 1,
+   "title": "Beelink SER5 Mini PC Ryzen 5 5600U",
+   "handle": "p-1",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Mini PC",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 10,
+     "title": "16GB RAM / 500GB SSD",
+     "price": "349.00",
+     "compare_at_price": "429.00",
+     "sku": "S1-0",
+     "available": true
+    },
+    {
+     "id": 11,
+     "title": "32GB RAM / 1TB SSD",
+     "price": "449.00",
+     "compare_at_price": null,
+     "sku": "S1-1",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "title": "Lenovo ThinkCentre M920q Tiny i5-8500T 16GB 256GB NVMe",
+   "handle": "p-2",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Mini PC",
+   "tags": [
+    "Refurbished"
+   ],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 20,
+     "title": "Default Title",
+     "price": "129.00",
+     "compare_at_price": null,
+     "sku": "S2-0",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "Raspberry Pi 5 8GB",
+   "handle": "p-3",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Single Board Computers",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 30,
+     "title": "Default Title",
+     "price": "80.00",
+     "compare_at_price": null,
+     "sku": "S3-0",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "title": "Lenovo ThinkPad T480 Laptop i5-8350U 16GB",
+   "handle": "p-4",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Laptops",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 40,
+     "title": "Default Title",
+     "price": "250.00",
+     "compare_at_price": null,
+     "sku": "S4-0",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "title": "Aluminum Case for Raspberry Pi 5",
+   "handle": "p-5",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Accessories",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 50,
+     "title": "Default Title",
+     "price": "15.00",
+     "compare_at_price": null,
+     "sku": "S5-0",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "title": "Lot of 3 Dell OptiPlex 7060 Micro i5-8500T",
+   "handle": "p-6",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Mini PC",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 60,
+     "title": "Default Title",
+     "price": "300.00",
+     "compare_at_price": null,
+     "sku": "S6-0",
+     "available": true
+    }
+   ]
+  }
+ ]
+}
