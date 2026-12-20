@@ -175,26 +175,28 @@ func runIngest(args []string) error {
 }
 
 func buildEbayConnector(name, fixture, clientID, clientSecret, query, marketplace string, limit int) (listing.Connector, error) {
+	return buildEbayConnectorWith(ebay.Config{}, name, fixture, clientID, clientSecret, query, marketplace, limit)
+}
+
+// buildEbayConnectorWith is buildEbayConnector with extra Config fields (filter,
+// shared budget, test URLs) layered on; base's identity fields are overwritten.
+func buildEbayConnectorWith(base ebay.Config, name, fixture, clientID, clientSecret, query, marketplace string, limit int) (listing.Connector, error) {
 	if fixture != "" {
-		return ebay.NewConnector(ebay.Config{Name: name, FixturePath: fixture}), nil
+		base.Name, base.FixturePath = name, fixture
+		return ebay.NewConnector(base), nil
 	}
 	if clientID == "" || clientSecret == "" {
 		return nil, fmt.Errorf("live ingest needs -client-id and -client-secret (or use -ebay-fixture for offline)")
 	}
 	sandbox := envBool("NAGUS_EBAY_SANDBOX")
-	cfg := ebay.Config{
-		Name:          name,
-		ClientID:      clientID,
-		ClientSecret:  clientSecret,
-		MarketplaceID: marketplace,
-		Query:         query,
-		Limit:         limit,
-		// 0 -> ebay.DefaultDailyBudget (~5k/day prod cap, License 2.4).
-		DailyBudget: int(envInt64("NAGUS_EBAY_DAILY_BUDGET", 0)),
-		// NAGUS_EBAY_SANDBOX routes to the eBay Sandbox (License 8.4 test env) with
-		// sandbox Application Keys, so validation runs don't spend the prod budget.
-		Sandbox: sandbox,
-	}
+	cfg := base
+	cfg.Name, cfg.ClientID, cfg.ClientSecret = name, clientID, clientSecret
+	cfg.MarketplaceID, cfg.Query, cfg.Limit = marketplace, query, limit
+	// 0 -> ebay.DefaultDailyBudget (~5k/day prod cap, License 2.4).
+	cfg.DailyBudget = int(envInt64("NAGUS_EBAY_DAILY_BUDGET", 0))
+	// NAGUS_EBAY_SANDBOX routes to the eBay Sandbox (License 8.4 test env) with
+	// sandbox Application Keys, so validation runs don't spend the prod budget.
+	cfg.Sandbox = sandbox
 	// NAGUS_EBAY_SELLER_PROFILE opts into the per-seller second-call enrichment
 	// (account-age + recent-sales tiers). OFF by default: each distinct seller
 	// costs one budgeted call. The username is passed transiently and never stored.

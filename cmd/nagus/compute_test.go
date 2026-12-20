@@ -128,7 +128,9 @@ func TestComputeSourceConfigErrors(t *testing.T) {
 		mut        func(*SourceConfig)
 	}{
 		{"unknown defaultCondition", `"mint" is not one of`, func(s *SourceConfig) { s.DefaultCondition = "mint" }},
-		{"ebay not wired", "not wired for compute", func(s *SourceConfig) { s.Type = "ebay"; s.Query = "m920q" }},
+		{"ebay without a query", "needs a query", func(s *SourceConfig) { s.Type = "ebay"; s.EbayCategories = []string{"Mini PCs"} }},
+		{"ebay without categories", "needs ebayCategories", func(s *SourceConfig) { s.Type = "ebay"; s.Query = "m920q" }},
+		{"categories on a hdd source", "compute sources only", func(s *SourceConfig) { s.Category, s.Type, s.EbayCategories = "hdd", "ebay", []string{"x"} }},
 		{"default on a non-compute source", "compute sources only", func(s *SourceConfig) { s.Category, s.DefaultCondition = "hdd", "new" }},
 	} {
 		s := base

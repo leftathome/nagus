@@ -8,6 +8,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **compute category, slice 3: eBay connector** (nagus-hw6f). eBay sources may
+  now feed `compute`: they need a `query` and `ebayCategories` (names resolved
+  to category ids with the Taxonomy API at startup; an unknown name fails
+  startup), search FIXED_PRICE non-parts conditions only, and are scored but
+  never feed the reference. The eBay call budget is now per keyset (client id),
+  not per source, so several sources share the daily limit. The startup refusal
+  of eBay + compute is lifted. hdd's request is unchanged.
 - **rpilocator RSS connector, offer-only** (nagus-xlpp, compute slice 5).
   New source type `rpilocator` reads rpilocator.com's `/feed/` stock events
   into the offer store: no category (config rejects one), no items, no ping.

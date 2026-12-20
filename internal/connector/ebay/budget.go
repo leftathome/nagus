@@ -47,6 +47,13 @@ type callBudget struct {
 	hdrRemain int // last eBay-reported remaining; -1 == unknown
 }
 
+// Budget is a call budget that several connectors can share (one per keyset).
+type Budget = callBudget
+
+// NewBudget returns a shared budget of daily calls per UTC day (<= 0 means
+// DefaultDailyBudget); now nil means time.Now.
+func NewBudget(daily int, now func() time.Time) *Budget { return newCallBudget(daily, now) }
+
 func newCallBudget(budget int, now func() time.Time) *callBudget {
 	if budget <= 0 {
 		budget = DefaultDailyBudget

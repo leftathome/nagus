@@ -106,6 +106,10 @@ type Config struct {
 	// (e.g. "price:[50..300],conditionIds:{1000|2500}"), passed through
 	// unmodified when non-empty.
 	Filter string
+	// CategoryIDs, when non-empty, narrows the search to these eBay leaf/branch
+	// category ids (the Browse "category_ids" parameter). Empty leaves the
+	// request unchanged (the hdd source's shape).
+	CategoryIDs []string
 	// Limit is the max number of results requested per Fetch. Defaults to
 	// DefaultLimit when <= 0.
 	Limit int
@@ -127,6 +131,11 @@ type Config struct {
 	// budget (or an eBay-reported remaining count) is spent, Fetch returns
 	// ErrBudgetExhausted and makes no further calls until the next window.
 	DailyBudget int
+
+	// Budget, when non-nil, is used instead of a private one built from
+	// DailyBudget. eBay's call limit belongs to the KEYSET, not to a source, so
+	// every source sharing a client id must share one Budget (see NewBudget).
+	Budget *Budget
 
 	// FixturePath, when non-empty, makes Fetch read a local JSON file (the
 	// same item_summary/search response shape eBay returns) instead of
@@ -204,7 +213,11 @@ func NewConnector(cfg Config) *Connector {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Connector{cfg: cfg, budget: newCallBudget(cfg.DailyBudget, cfg.Now)}
+	b := cfg.Budget
+	if b == nil {
+		b = newCallBudget(cfg.DailyBudget, cfg.Now)
+	}
+	return &Connector{cfg: cfg, budget: b}
 }
 
 // BudgetStats returns a snapshot of this connector's eBay API-call budget usage,
@@ -405,6 +418,9 @@ func (c *Connector) search(ctx context.Context, token string) (browseSearchRespo
 	q.Set("limit", strconv.Itoa(c.cfg.Limit))
 	if c.cfg.Filter != "" {
 		q.Set("filter", c.cfg.Filter)
+	}
+	if len(c.cfg.CategoryIDs) > 0 {
+		q.Set("category_ids", strings.Join(c.cfg.CategoryIDs, ","))
 	}
 	reqURL := strings.TrimRight(c.cfg.BaseURL, "/") + "/buy/browse/v1/item_summary/search?" + q.Encode()
 
