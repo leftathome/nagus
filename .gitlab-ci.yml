@@ -286,6 +286,7 @@ lint:
       done
     - "golangci-lint version"
   script:
+    - "sh scripts/check-go-pin.sh"
     - "sh scripts/lint.sh"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"'
