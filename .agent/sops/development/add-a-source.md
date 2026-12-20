@@ -36,6 +36,12 @@ Any storefront serving `/products.json` is a config entry, no Go required:
   productTypePrefixes: ["Hard Drives", "HDDs"]   # if the catalogue is mixed
 ```
 
+A compute store (`category: compute`) needs no prefixes if it is scoped by
+`collection`; give a one-condition store `defaultCondition: new`. Two sources on
+one host (serverpartdeals hdd and servers) need DIFFERENT `name`s: the name is the
+source id, and expiry and retention are per source id. See
+`docs/examples/config.compute.json`.
+
 Include EVERY spelling a store uses for one category -- serverpartdeals uses both
 `Hard Drives >` and `HDDs >`.
 

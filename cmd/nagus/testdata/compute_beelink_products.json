@@ -1,0 +1,93 @@
+{
+ "_synthetic": "hand-made in the shape of testdata/compute_products.json; NOT a capture of bee-link.com (probes 429, 2026-12-20; nagus-63r3)",
+ "products": [
+  {
+   "id": 101,
+   "title": "Beelink SER5 Pro Mini PC Ryzen 7 5800H",
+   "handle": "p-101",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Mini PC",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 1010,
+     "title": "16GB RAM / 500GB SSD",
+     "price": "399.00",
+     "compare_at_price": "499.00",
+     "sku": "S1010",
+     "available": true
+    },
+    {
+     "id": 1011,
+     "title": "32GB RAM / 1TB SSD",
+     "price": "469.00",
+     "compare_at_price": null,
+     "sku": "S1011",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 102,
+   "title": "Beelink EQ12 Mini PC Intel N100",
+   "handle": "p-102",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Mini PC",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 1020,
+     "title": "16GB RAM / 500GB SSD",
+     "price": "189.00",
+     "compare_at_price": null,
+     "sku": "S1020",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 103,
+   "title": "Beelink SER5 VESA Mount Bracket",
+   "handle": "p-103",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Accessories",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 1030,
+     "title": "Default Title",
+     "price": "9.99",
+     "compare_at_price": null,
+     "sku": "S1030",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 104,
+   "title": "Beelink Mini PC Bundle Lot of 3 EQ12",
+   "handle": "p-104",
+   "body_html": "",
+   "vendor": "Store",
+   "product_type": "Mini PC",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 1040,
+     "title": "Default Title",
+     "price": "499.00",
+     "compare_at_price": null,
+     "sku": "S1040",
+     "available": true
+    }
+   ]
+  }
+ ]
+}

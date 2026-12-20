@@ -8,6 +8,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **compute category, slice 4: Shopify compute sources** (nagus-acpl). Example
+  config `docs/examples/config.compute.json`: `beelink` (new) and
+  `serverpartdeals-servers` (collection `enterprise-data-center-server`), beside
+  the hdd source. Minisforum left out (429). Live feed contents are unverified
+  and the fixtures synthetic (nagus-63r3). A `rail kit` listing is now an
+  accessory. Nothing is enabled in prod.
 - **compute category, slice 1: extractor and unscored bundle** (nagus-bo5z;
   design `docs/design/2026-12-15-compute-category.md`). `internal/extract/compute`
   reads servers, SFF PCs, SBCs and Mac mini / Studio listings into typed

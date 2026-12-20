@@ -200,6 +200,7 @@ func TestExtractOutOfScope(t *testing.T) {
 		{"Dell PowerEdge R730 System Board", ReasonComponent},
 		{"Lenovo M920q CPU fan heatsink", ReasonAccessory},
 		{"Official Raspberry Pi 5 Active Cooler", ReasonAccessory},
+		{"Dell PowerEdge R640 Rail Kit", ReasonAccessory},
 		// Thin clients and ThinkPads share the T-number shape of a PowerEdge.
 		{"HP t630 Thin Client 4GB 16GB", ReasonUnclassified},
 		{"Lenovo T440 i5-4300U 8GB", ReasonUnclassified},
