@@ -8,6 +8,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **compute category, slice 3: eBay connector** (nagus-hw6f). eBay sources may
+  now feed `compute`: they need a `query` and `ebayCategories` (names resolved
+  to category ids with the Taxonomy API at startup; an unknown name fails
+  startup), search FIXED_PRICE non-parts conditions only, and are scored but
+  never feed the reference. The eBay call budget is now per keyset (client id),
+  not per source, so several sources share the daily limit. The startup refusal
+  of eBay + compute is lifted. hdd's request is unchanged.
 - **compute category, slice 2: reference and score** (nagus-ly0d). Listings are
   scored by ratio to the median equivalent price (condition-factored, RAM and
   storage credited for sff/server) of the other comparable listings with the

@@ -175,8 +175,11 @@ built from validated digits. Unknown = attribute absent; none = present `0`
 an `*compute.OutOfScope` (matches `listing.ErrNotInCategory`, so a stored copy
 is removed) or `compute.ErrNoPrice`; the serve log line carries
 `reasons=<reason>:<n>,...` for any skip whose error has a `SkipReason()`.
-eBay + compute is refused at startup until slice 3 (nagus-hw6f): the connector
-would search hdd's query and category.
+An eBay compute source (slice 3, nagus-hw6f) needs its own `query` and
+`ebayCategories` (names, resolved to ids by the Taxonomy API at startup; an
+unknown name fails startup), asks for FIXED_PRICE non-parts conditions, and
+shares one call budget with every other eBay source on the same client id
+(`ebayBudgets` in `cmd/nagus/category.go`). The taxonomy calls spend that budget.
 
 ## Scoring and the reference
 

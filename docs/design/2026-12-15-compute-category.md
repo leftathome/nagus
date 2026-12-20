@@ -392,7 +392,7 @@ Where the code made a choice the design left open (nagus-bo5z):
 - **Skips by reason** are in the serve log line (`reasons=lot:2,laptop:1`), and
   an unpriced listing is `no_price`. An item stored before a rule existed is
   deleted by the out-of-scope rules, not by `no_price`.
-- **eBay + compute is refused at startup** until slice 3.
+- **eBay + compute was refused at startup** until slice 3 (below).
 - **Exposure:** the compute attributes are in both the row-detail and the
   constrained-attribute lists, so they are served even for an ungated source.
 
@@ -440,6 +440,27 @@ Where the code made a choice the design left open (nagus-ly0d,
   new listing therefore reaches the reference up to 5 minutes late.
 - **Verdict cuts** are the hdd constants (0.80 / 0.95 / 1.10), copied as
   constants, not configurable.
+
+### Slice 3 as built
+
+Where the code made a choice the design left open (nagus-hw6f):
+
+- **Source config** (compute eBay sources): `query` and `ebayCategories` are
+  both required (startup error). `ebayCategories` on a non-compute source is
+  an error. hdd's eBay request is unchanged (`q` and `limit` only).
+- **Category names resolve at startup** via Taxonomy `get_category_suggestions`
+  (tree 0, EBAY_US only): every suggestion whose name equals the configured
+  name (case-insensitive) is used; none is a startup error. Resolved ids are
+  logged. A network or budget error at startup also fails it (loud, not a
+  silent unfiltered search). The calls (token + one per name) are charged to
+  the keyset budget. No id is hardcoded.
+- **Filter** is `buyingOptions:{FIXED_PRICE},conditionIds:{1000|1500|2000|
+  2010|2020|2030|2500|3000}`: everything the extractor maps except 7000 (parts).
+- **One budget per keyset (client id)**, shared by hdd and compute sources
+  alike (`ebay.Budget`, `ebayBudgets`). `nagus_ebay_api_calls_*` per source
+  therefore reports the same keyset numbers for each source on it. Sandbox
+  and production keys are different client ids, so never share.
+- **Fixture sources** skip resolution and the budget (no network).
 
 ## 7. Open questions
 

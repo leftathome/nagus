@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/leftathome/nagus/internal/category"
 	"github.com/leftathome/nagus/internal/connector/commerce7"
 	"github.com/leftathome/nagus/internal/connector/dynamics365"
+	"github.com/leftathome/nagus/internal/connector/ebay"
 	"github.com/leftathome/nagus/internal/connector/imapmail"
 	"github.com/leftathome/nagus/internal/connector/orderport"
 	"github.com/leftathome/nagus/internal/connector/shopify"
@@ -89,7 +91,38 @@ type categoryOpts struct {
 
 	ebayClientID string
 	ebaySecret   string
+	// ebayBudgets holds one call budget per eBay keyset (client id), shared by
+	// every source on it. Nil: each connector keeps a private budget.
+	ebayBudgets *ebayBudgets
+	// ebayBaseURL/ebayOAuthURL point the connector elsewhere; tests only.
+	ebayBaseURL, ebayOAuthURL string
 }
+
+// ebayBudgets maps a keyset to its one shared call budget: eBay's limit is the
+// keyset's, so N sources on one keyset must not each believe they own it.
+type ebayBudgets struct {
+	mu sync.Mutex
+	m  map[string]*ebay.Budget
+}
+
+func (b *ebayBudgets) forKey(clientID string, daily int) *ebay.Budget {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.m == nil {
+		b.m = map[string]*ebay.Budget{}
+	}
+	if x, ok := b.m[clientID]; ok {
+		return x
+	}
+	x := ebay.NewBudget(daily, nil)
+	b.m[clientID] = x
+	return x
+}
+
+// computeEbayFilter asks eBay for fixed-price listings in the non-parts
+// conditions (new, open box, the refurbished grades, used); without it
+// auctions and "for parts" (7000) use up the rows of the one unpaginated call.
+const computeEbayFilter = "buyingOptions:{FIXED_PRICE},conditionIds:{1000|1500|2000|2010|2020|2030|2500|3000}"
 
 // landOptsFromEnv fills the land scoring/enrichment config from env.
 func categoryOptsFromEnv(hddOffline bool, client *http.Client, logf func(string, ...any)) categoryOpts {
@@ -104,6 +137,7 @@ func categoryOptsFromEnv(hddOffline bool, client *http.Client, logf func(string,
 		zillapiKey:      envOr("NAGUS_ZILLAPI_KEY", ""),
 		ebayClientID:    envOr("NAGUS_EBAY_CLIENT_ID", ""),
 		ebaySecret:      envOr("NAGUS_EBAY_CLIENT_SECRET", ""),
+		ebayBudgets:     &ebayBudgets{},
 
 		wineBudgetCents:   envInt64("NAGUS_WINE_BUDGET_CENTS", 0),
 		wineMinScore:      envFloat("NAGUS_WINE_MIN_SCORE", 0),
@@ -256,12 +290,7 @@ func wineDepsFrom(cc CategoryConfig, st store.Store, o categoryOpts) (category.W
 func buildConnectorForSource(s SourceConfig, cc CategoryConfig, o categoryOpts) (listing.Connector, error) {
 	switch s.Type {
 	case "ebay":
-		// Default query is HDD-specific; eBay currently only feeds the hdd category.
-		conn, err := buildEbayConnector(s.Name, s.Fixture, o.ebayClientID, o.ebaySecret, orDefault(s.Query, "internal hard drive"), "EBAY_US", orInt(s.Limit, 50))
-		if err != nil {
-			return nil, fmt.Errorf("source %q: %w", s.Name, err)
-		}
-		return conn, nil
+		return buildEbaySource(s, o)
 	case "zillapi":
 		return buildZillapiConnector(s, cc, o)
 	case "shopify":
@@ -467,11 +496,6 @@ func buildSourceIngester(s SourceConfig, cc CategoryConfig, st store.Store, o ca
 	if s.DefaultCondition != "" && s.Category != "compute" {
 		return nil, fmt.Errorf("source %q: defaultCondition applies to compute sources only", s.Name)
 	}
-	if s.Category == "compute" && s.Type == "ebay" {
-		// The eBay connector would search "internal hard drive" with hdd's
-		// category ids; compute's eBay wiring is slice 3 (nagus-hw6f).
-		return nil, fmt.Errorf("source %q: eBay is not wired for compute yet (nagus-hw6f)", s.Name)
-	}
 	conn, err := buildConnectorForSource(s, cc, o)
 	if err != nil {
 		return nil, err
@@ -631,4 +655,52 @@ func buildSurface(cat string, cc CategoryConfig, st store.Store, o categoryOpts)
 	default:
 		return nil, fmt.Errorf("unsupported category %q", cat)
 	}
+}
+
+// buildEbaySource builds an eBay source's connector. A hdd source keeps its
+// default query and its unchanged request. A compute source must state its own
+// query and eBay category names (no default: it would search all of eBay), asks
+// for fixed-price non-parts listings, and resolves the names to ids now, so an
+// unknown name fails startup.
+func buildEbaySource(s SourceConfig, o categoryOpts) (listing.Connector, error) {
+	compute := s.Category == "compute"
+	if !compute && len(s.EbayCategories) > 0 {
+		return nil, fmt.Errorf("source %q: ebayCategories applies to compute sources only", s.Name)
+	}
+	base := ebay.Config{BaseURL: o.ebayBaseURL, OAuthURL: o.ebayOAuthURL, HTTPClient: o.http}
+	query := orDefault(s.Query, "internal hard drive")
+	if compute {
+		if strings.TrimSpace(s.Query) == "" {
+			return nil, fmt.Errorf("source %q: an eBay compute source needs a query (one product family, e.g. \"thinkcentre tiny m920q\")", s.Name)
+		}
+		if len(s.EbayCategories) == 0 {
+			return nil, fmt.Errorf("source %q: an eBay compute source needs ebayCategories (eBay category names)", s.Name)
+		}
+		base.Filter = computeEbayFilter
+	}
+	if s.Fixture == "" && o.ebayBudgets != nil && o.ebayClientID != "" {
+		base.Budget = o.ebayBudgets.forKey(o.ebayClientID, int(envInt64("NAGUS_EBAY_DAILY_BUDGET", 0)))
+	}
+	conn, err := buildEbayConnectorWith(base, s.Name, s.Fixture, o.ebayClientID, o.ebaySecret, query, "EBAY_US", orInt(s.Limit, 50))
+	if err != nil {
+		return nil, fmt.Errorf("source %q: %w", s.Name, err)
+	}
+	if compute && s.Fixture == "" {
+		ec := conn.(*ebay.Connector)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		cats, err := ec.ResolveCategories(ctx, s.EbayCategories)
+		if err != nil {
+			return nil, fmt.Errorf("source %q: %w", s.Name, err)
+		}
+		ids := make([]string, len(cats))
+		for i, c := range cats {
+			ids[i] = c.ID
+			if o.logf != nil {
+				o.logf("source %q: eBay category %q resolved to id %s", s.Name, c.Name, c.ID)
+			}
+		}
+		ec.SetCategoryIDs(ids)
+	}
+	return conn, nil
 }

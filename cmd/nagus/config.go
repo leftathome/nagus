@@ -25,6 +25,9 @@ type SourceConfig struct {
 	// ebay
 	Query string `json:"query,omitempty"`
 	Limit int    `json:"limit,omitempty"`
+	// EbayCategories are eBay category NAMES (compute sources only), resolved
+	// to ids with the Taxonomy API at startup; an unresolvable name fails it.
+	EbayCategories []string `json:"ebayCategories,omitempty"`
 
 	// zillapi (land). The acreage/price WINDOW is not repeated here: it is taken
 	// from the source's CategoryConfig so the filter pushed upstream cannot drift
