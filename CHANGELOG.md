@@ -18,6 +18,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   model come from the feed's categories only when they have the expected
   shape. A non-RSS, blocked or empty feed is an error and an incomplete
   fetch, so it expires nothing.
+
+- **compute category, slice 4: Shopify compute sources** (nagus-acpl). Example
+  config `docs/examples/config.compute.json`: `beelink` (new) and
+  `serverpartdeals-servers` (collection `enterprise-data-center-server`), beside
+  the hdd source. Minisforum left out (429). Live feed contents are unverified
+  and the fixtures synthetic (nagus-63r3). A `rail kit` listing is now an
+  accessory. Nothing is enabled in prod.
+
 - **compute category, slice 2: reference and score** (nagus-ly0d). Listings are
   scored by ratio to the median equivalent price (condition-factored, RAM and
   storage credited for sff/server) of the other comparable listings with the

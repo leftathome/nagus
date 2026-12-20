@@ -1,0 +1,85 @@
+{
+ "_synthetic": "hand-made; NOT a capture of serverpartdeals.com enterprise-data-center-server (probes 429, 2026-12-20; nagus-63r3)",
+ "products": [
+  {
+   "id": 201,
+   "title": "Dell PowerEdge R640 8x2.5 Server 2x Xeon Gold 6130 128GB RAM 2x 480GB SSD",
+   "handle": "p-201",
+   "body_html": "",
+   "vendor": "Dell",
+   "product_type": "Servers",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 2010,
+     "title": "Default Title",
+     "price": "899.00",
+     "compare_at_price": "1099.00",
+     "sku": "S2010",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 202,
+   "title": "Dell PowerEdge R730xd 12x3.5 Server 2x Xeon E5-2680 v4 64GB RAM",
+   "handle": "p-202",
+   "body_html": "",
+   "vendor": "Dell",
+   "product_type": "Servers",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 2020,
+     "title": "Default Title",
+     "price": "549.00",
+     "compare_at_price": null,
+     "sku": "S2020",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 203,
+   "title": "Dell PowerVault MD1220 JBOD Storage Shelf",
+   "handle": "p-203",
+   "body_html": "",
+   "vendor": "Dell",
+   "product_type": "JBODs",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 2030,
+     "title": "Default Title",
+     "price": "199.00",
+     "compare_at_price": null,
+     "sku": "S2030",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 204,
+   "title": "Dell PowerEdge R640 Rail Kit",
+   "handle": "p-204",
+   "body_html": "",
+   "vendor": "Dell",
+   "product_type": "Accessories",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 2040,
+     "title": "Default Title",
+     "price": "29.00",
+     "compare_at_price": null,
+     "sku": "S2040",
+     "available": true
+    }
+   ]
+  }
+ ]
+}
