@@ -260,6 +260,10 @@ type DealSignal struct {
 	// HasReference reports whether Ratio was computed against a resolved
 	// category reference. When false, Ratio is ignored by ScoreItem.
 	HasReference bool
+
+	// Reason says why an unknown-no-reference verdict has no reference (a
+	// short category-defined slug); it is appended to the rationale.
+	Reason string
 }
 
 // Verdict string constants understood by ScoreItem. These intentionally
@@ -363,6 +367,9 @@ func ScoreItem(it item.Item, sig DealSignal) Score {
 
 	value := base
 	rationale := fmt.Sprintf("%s: no category reference available", sig.Verdict)
+	if sig.Reason != "" {
+		rationale += " (" + sig.Reason + ")"
+	}
 
 	if sig.HasReference {
 		delta := ratioDeltaScale * (1 - sig.Ratio)

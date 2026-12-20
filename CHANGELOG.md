@@ -8,6 +8,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **compute category, slice 2: reference and score** (nagus-ly0d). Listings are
+  scored by ratio to the median equivalent price (condition-factored, RAM and
+  storage credited for sff/server) of the other comparable listings with the
+  same model key. The reference is built from NON-eBay listings only (eBay
+  API License s.9.5, owner decision 2026-12-18): an eBay listing is scored
+  against it and never feeds it, with no switch. Fewer than 5 other
+  comparables (`minReferenceSamples`) means `unknown-no-reference`, unranked,
+  with the reason in the rationale; there is no eBay or class fallback. Config
+  `categories.compute`: `conditionFactors`, `ramCentsPerGB`,
+  `storageCentsPerGB`, `minReferenceSamples`. New gauge
+  `nagus_compute_items{class,outcome}` and one log line per surface pass; the
+  outcomes sum to the items considered. `hdd.isEbay` is exported as
+  `hdd.IsEbay` for reuse.
 - **compute category, slice 1: extractor and unscored bundle** (nagus-bo5z;
   design `docs/design/2026-12-15-compute-category.md`). `internal/extract/compute`
   reads servers, SFF PCs, SBCs and Mac mini / Studio listings into typed
@@ -21,8 +34,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Source config key `defaultCondition` (compute sources only): the condition of
   a listing that states none. Unset means none; nothing is inferred.
 - `category: "compute"` in `config.json` (`categories.compute.budgetCents`
-  caps price). Compute rows surface unranked (`unknown-no-reference`); scoring
-  is slice 2. An eBay source with category compute is refused at startup until
+  caps price). Compute rows with no reference surface unranked (`unknown-no-reference`). An eBay source with category compute is refused at startup until
   slice 3.
 - The serve ingest log line gains `reasons=<reason>:<n>,...` for skips that name
   a reason.
