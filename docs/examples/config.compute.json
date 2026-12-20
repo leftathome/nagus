@@ -1,0 +1,14 @@
+{
+  "sources": [
+    {"name": "serverpartdeals", "category": "hdd", "type": "shopify", "baseUrl": "https://serverpartdeals.com",
+     "productTypePrefixes": ["Hard Drives", "HDDs"], "intervalMinutes": 60},
+    {"name": "serverpartdeals-servers", "category": "compute", "type": "shopify", "baseUrl": "https://serverpartdeals.com",
+     "collection": "enterprise-data-center-server", "intervalMinutes": 180},
+    {"name": "beelink", "category": "compute", "type": "shopify", "baseUrl": "https://bee-link.com",
+     "defaultCondition": "new", "intervalMinutes": 360, "maxPages": 12}
+  ],
+  "categories": {
+    "hdd": {"minCapacityTB": 6},
+    "compute": {}
+  }
+}

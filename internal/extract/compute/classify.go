@@ -63,7 +63,7 @@ var (
 	// ("M920q Motherboard", "Pi 5 Active Cooler"): per-model searches return
 	// exactly these. A "with/incl/+" before the noun makes it a bundle.
 	boardRe   = regexp.MustCompile(`(?i)\b(motherboard|mainboard|system board|logic board)\b`)
-	coolingRe = regexp.MustCompile(`(?i)\b(heat ?sink|cooler|cooling fan|cpu fan)\b`)
+	coolingRe = regexp.MustCompile(`(?i)\b(heat ?sink|cooler|cooling fan|cpu fan|rail kits?)\b`)
 
 	componentRe  = regexp.MustCompile(`(?i)\b(motherboard|mainboard|system board|logic board|cpu|processor|dimm|memory|ram|ssd|hdd|hard drive|hard disk|gpu|graphics card|raid controller|hba|nic|drive)\b`)
 	networkRe    = regexp.MustCompile(`(?i)\b(switch|firewall|router|access point|fortigate|unifi|meraki|ubiquiti|netgear|palo alto|sonicwall|pfsense appliance)\b`)
