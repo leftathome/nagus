@@ -15,6 +15,24 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   never feed the reference. The eBay call budget is now per keyset (client id),
   not per source, so several sources share the daily limit. The startup refusal
   of eBay + compute is lifted. hdd's request is unchanged.
+- **rpilocator RSS connector, offer-only** (nagus-xlpp, compute slice 5).
+  New source type `rpilocator` reads rpilocator.com's `/feed/` stock events
+  into the offer store: no category (config rejects one), no items, no ping.
+  Its terms allow personal use at no more than 1 request per minute, enforced
+  twice: `intervalMinutes` below 1 fails startup, and the connector itself
+  refuses a second request inside a minute (and never retries a 429). Links
+  are pinned to rpilocator.com by the source URL policy; vendor, country and
+  model come from the feed's categories only when they have the expected
+  shape. A non-RSS, blocked or empty feed is an error and an incomplete
+  fetch, so it expires nothing.
+
+- **compute category, slice 4: Shopify compute sources** (nagus-acpl). Example
+  config `docs/examples/config.compute.json`: `beelink` (new) and
+  `serverpartdeals-servers` (collection `enterprise-data-center-server`), beside
+  the hdd source. Minisforum left out (429). Live feed contents are unverified
+  and the fixtures synthetic (nagus-63r3). A `rail kit` listing is now an
+  accessory. Nothing is enabled in prod.
+
 - **compute category, slice 2: reference and score** (nagus-ly0d). Listings are
   scored by ratio to the median equivalent price (condition-factored, RAM and
   storage credited for sff/server) of the other comparable listings with the

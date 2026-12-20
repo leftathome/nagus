@@ -1,0 +1,45 @@
+{
+ "_synthetic": "hand-made hdd rows for the serverpartdeals isolation test",
+ "products": [
+  {
+   "id": 301,
+   "title": "Seagate Exos X16 16TB 7200RPM SATA 3.5in Hard Drive ST16000NM001G",
+   "handle": "p-301",
+   "body_html": "",
+   "vendor": "Seagate",
+   "product_type": "Hard Drives > Enterprise",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 3010,
+     "title": "Default Title",
+     "price": "219.00",
+     "compare_at_price": null,
+     "sku": "S3010",
+     "available": true
+    }
+   ]
+  },
+  {
+   "id": 302,
+   "title": "WD Ultrastar DC HC550 18TB SATA 3.5in Hard Drive",
+   "handle": "p-302",
+   "body_html": "",
+   "vendor": "Western Digital",
+   "product_type": "HDDs > Enterprise",
+   "tags": [],
+   "published_at": "2026-12-01T00:00:00-05:00",
+   "variants": [
+    {
+     "id": 3020,
+     "title": "Default Title",
+     "price": "259.00",
+     "compare_at_price": null,
+     "sku": "S3020",
+     "available": true
+    }
+   ]
+  }
+ ]
+}

@@ -360,6 +360,33 @@ independent.
    1 minute fails startup; a link outside the allowed hosts is dropped and
    counted; a malformed feed is an incomplete fetch and expires nothing.
 
+### Slice 5 as built (nagus-xlpp)
+
+- The live feed's item links are `https://rpilocator.com?vendor=<v>&utm_...`
+  (not retailer URLs), so the link policy pins to rpilocator.com. Categories
+  are vendor, country, model, in that order; each becomes an aspect only if it
+  matches a strict token shape. Items have a guid (the offer key) and no price.
+- The 1/min floor is in config validation and in `Fetch` (in-memory, so a
+  restart forgets it). Zero items counts as a broken feed, not "all sold out".
+- Open question 4 (restock ping) stays open: decide after two weeks of events.
+
+### Slice 4 as built
+
+Config only (`docs/examples/config.compute.json`), no new connector (nagus-acpl):
+
+- `beelink` (`bee-link.com`, `defaultCondition: new`) and
+  `serverpartdeals-servers` (collection `enterprise-data-center-server` only;
+  source id `shopify:serverpartdeals-servers`, separate from the hdd source
+  `shopify:serverpartdeals`, so neither expires or purges the other).
+- **Minisforum is not configured:** `/products.json` answered 429 again on
+  2026-12-20.
+- **Live contents are UNVERIFIED.** Every feed answered 429 during the build, so
+  the test fixtures are SYNTHETIC (marked `_synthetic`, shaped like slice 1's
+  `compute_products.json`), not captures. Before prod enablement, inspect the
+  real feeds: nagus-63r3.
+- Extractor: a `rail kit` listing is an accessory (a server store sells them).
+- Prod config is a gitops change and the owner's decision; nothing is deployed.
+
 ### Slice 1 as built
 
 Where the code made a choice the design left open (nagus-bo5z):

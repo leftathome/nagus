@@ -115,6 +115,7 @@ are never interpreted. The source `type` values are the cases of
 |---|---|
 | `ebay` | Browse API, OAuth client_credentials. Budgeted (~5k calls/day). |
 | `shopify` | ONE generic connector, N store configs. Public `/products.json`, no auth. |
+| `rpilocator` | rpilocator.com RSS stock events, offer-only (no category), at most 1 request/min (terms, checked 2026-12-15); links pinned to rpilocator.com. |
 | `commerce7`, `vinoshipper`, `orderport`, `dynamics365` | Winery storefront platforms (wine). One generic connector per platform; `nagus fingerprint` identifies which a store runs. |
 | `ttbcola` | TTB label approvals (COLA) for named brands: unpriced release signals for the `release` category. |
 | `zillapi` | Land. Built and tested, **not deployed** -- bills per RESULT returned. |
