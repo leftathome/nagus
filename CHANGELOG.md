@@ -8,6 +8,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **rpilocator RSS connector, offer-only** (nagus-xlpp, compute slice 5).
+  New source type `rpilocator` reads rpilocator.com's `/feed/` stock events
+  into the offer store: no category (config rejects one), no items, no ping.
+  Its terms allow personal use at no more than 1 request per minute, enforced
+  twice: `intervalMinutes` below 1 fails startup, and the connector itself
+  refuses a second request inside a minute (and never retries a 429). Links
+  are pinned to rpilocator.com by the source URL policy; vendor, country and
+  model come from the feed's categories only when they have the expected
+  shape. A non-RSS, blocked or empty feed is an error and an incomplete
+  fetch, so it expires nothing.
+
 - **compute category, slice 4: Shopify compute sources** (nagus-acpl). Example
   config `docs/examples/config.compute.json`: `beelink` (new) and
   `serverpartdeals-servers` (collection `enterprise-data-center-server`), beside

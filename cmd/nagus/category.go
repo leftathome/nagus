@@ -13,6 +13,7 @@ import (
 	"github.com/leftathome/nagus/internal/connector/dynamics365"
 	"github.com/leftathome/nagus/internal/connector/imapmail"
 	"github.com/leftathome/nagus/internal/connector/orderport"
+	"github.com/leftathome/nagus/internal/connector/rpilocator"
 	"github.com/leftathome/nagus/internal/connector/shopify"
 	"github.com/leftathome/nagus/internal/connector/ttbcola"
 	"github.com/leftathome/nagus/internal/connector/vinoshipper"
@@ -271,6 +272,8 @@ func buildConnectorForSource(s SourceConfig, cc CategoryConfig, o categoryOpts) 
 			return nil, fmt.Errorf("source %q: vinoshipper needs vinoshipperAccount (see nagus fingerprint)", s.Name)
 		}
 		return vinoshipper.NewConnector(vinoshipper.Config{Name: s.Name, Account: s.VinoshipperAccount, FixturePath: s.Fixture, Logf: o.logf}), nil
+	case "rpilocator":
+		return rpilocator.NewConnector(rpilocator.Config{Name: s.Name, FixturePath: s.Fixture, Logf: o.logf}), nil
 	case "commerce7":
 		if s.Commerce7Tenant == "" && s.Fixture == "" {
 			return nil, fmt.Errorf("source %q: commerce7 needs commerce7Tenant (see nagus fingerprint)", s.Name)

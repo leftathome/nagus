@@ -29,6 +29,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/leftathome/nagus/internal/connector/rpilocator"
 	"github.com/leftathome/nagus/internal/connector/vinoshipper"
 	"github.com/leftathome/nagus/internal/pipeline"
 	"github.com/leftathome/nagus/internal/promo"
@@ -53,6 +54,7 @@ var (
 	ebayLinkHosts        = []string{"www.ebay.com", "ebay.com"}
 	zillowLinkHosts      = []string{"www.zillow.com", "zillow.com"}
 	ttbLinkHosts         = []string{"ttbonline.gov"}
+	rpilocatorLinkHosts  = []string{sanitize.HostOf(rpilocator.DefaultFeedURL)}
 	vinoshipperLinkHosts = []string{sanitize.HostOf(vinoshipper.DefaultBaseURL)}
 )
 
@@ -77,6 +79,8 @@ func urlPolicyForSource(s SourceConfig) sanitize.URLPolicy {
 		return sanitize.URLPolicy{Hosts: zillowLinkHosts}
 	case s.Type == "ttbcola":
 		return sanitize.URLPolicy{Hosts: ttbLinkHosts}
+	case s.Type == "rpilocator":
+		return sanitize.URLPolicy{Hosts: rpilocatorLinkHosts}
 	case s.Type == "vinoshipper":
 		return sanitize.URLPolicy{Hosts: vinoshipperLinkHosts}
 	case isPromoSource(s):
