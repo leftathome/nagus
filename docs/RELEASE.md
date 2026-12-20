@@ -117,3 +117,17 @@ tag (`v0.17.2`) and GitLab stamps a main build with the short commit sha. Only
 a local `docker build` without `--build-arg VERSION=...` reports `dev`.
 Check a deployed image with `nagus version` or the MCP `initialize`
 `serverInfo.version`.
+
+## Bumping the Go patch
+
+The Go patch (currently 1.26.12) is pinned in four places that must move
+together; `scripts/check-go-pin.sh` (run by the GitLab `lint` job) fails the
+pipeline if they disagree:
+
+- `.gitlab-ci.yml`: `GO_IMAGE` (amd64 digest) and the `lint` job's `GOTOOLCHAIN`.
+- `Dockerfile`: the `build-amd64` and `build-arm64` digests (the amd64 one must
+  equal `GO_IMAGE`; the arm64 digest cannot be checked offline).
+- `.github/workflows/ci.yml` and `release.yml`: every `actions/setup-go`
+  `go-version` (the public mirror builds its release binaries from these).
+
+`go.mod` carries no `toolchain` line, so it is not a pin.

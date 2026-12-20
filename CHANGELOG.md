@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- GitHub workflows pin `setup-go` to the exact Go patch (1.26.12) instead of
+  floating `1.26`, so public release binaries build on the same patched Go as
+  GitLab. `scripts/check-go-pin.sh`, run by the `lint` job, fails if the GitHub
+  pins, `GOTOOLCHAIN` and the Dockerfile/`GO_IMAGE` digest disagree (nagus-2vf).
+
 ## [0.17.6] - 2026-12-18
 
 ### Upgrade notes
