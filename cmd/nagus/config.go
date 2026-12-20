@@ -66,6 +66,12 @@ type SourceConfig struct {
 	// shopify.Config.Collections.
 	Collections []string `json:"collections,omitempty"`
 
+	// DefaultCondition (compute) is the condition of a listing that states
+	// none: new | open-box | refurb | used | parts. Declare it for a store
+	// that only sells one (a manufacturer's own store sells new). Unset: a
+	// listing that states no condition has none; nothing is inferred.
+	DefaultCondition string `json:"defaultCondition,omitempty"`
+
 	// wine (per-source). WineChannel declares HOW the source ships
 	// ("producer" | "retailer") and Origin WHERE it ships from, as an ISO
 	// 3166 jurisdiction: "US-WA", "CA-BC", "FR". Both are REQUIRED on a wine

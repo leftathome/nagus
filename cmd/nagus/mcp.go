@@ -215,6 +215,9 @@ func scoredItemsToRows(items []pipeline.Scored) []searchRow {
 // extracted, category-specific facts a message needs. A whitelist, so a new
 // attribute never reaches consumers (or the agent) by accident.
 var rowDetailKeys = []string{
+	// compute: closed enums, numbers and compiled-table names
+	"compute_class", "model", "chip", "chip_gen", "ram_gb", "storage_gb", "storage_kind",
+	"nvme_slots", "drive_bays", "model_key", "listing_format", "bundle",
 	"producer", "vintage", "nv", "varietal", "colour", "bottle_ml", "wine_score", "wine_score_count",
 	"discount_pct", "list_price_cents", "acreage", "location",
 	// release (TTB label approvals)

@@ -28,7 +28,7 @@ import (
 
 // supportedCategory reports whether a category bundle is wired into the CLI.
 func supportedCategory(cat string) bool {
-	return cat == "hdd" || cat == "land" || cat == "wine" || cat == "release"
+	return cat == "hdd" || cat == "land" || cat == "wine" || cat == "release" || cat == "compute"
 }
 
 // categoryOpts is the per-category runtime config. hdd fields come from the
@@ -184,6 +184,8 @@ func categoryConfigFromOpts(cat string, o categoryOpts) CategoryConfig {
 		cc.MinAcreageAcres = o.landMinAcreage
 		cc.MaxAcreageAcres = o.landMaxAcreage
 		cc.BudgetCents = o.landBudgetCents
+	case "compute":
+		// No env: compute config is config.json only (budgetCents).
 	case "wine":
 		cc.BudgetCents = o.wineBudgetCents
 		cc.MinWineScore = o.wineMinScore
@@ -458,6 +460,14 @@ func buildIngester(s SourceConfig, cc CategoryConfig, st store.Store, o category
 
 // buildSourceIngester is buildIngester without the URL policy.
 func buildSourceIngester(s SourceConfig, cc CategoryConfig, st store.Store, o categoryOpts) (*pipeline.Ingester, error) {
+	if s.DefaultCondition != "" && s.Category != "compute" {
+		return nil, fmt.Errorf("source %q: defaultCondition applies to compute sources only", s.Name)
+	}
+	if s.Category == "compute" && s.Type == "ebay" {
+		// The eBay connector would search "internal hard drive" with hdd's
+		// category ids; compute's eBay wiring is slice 3 (nagus-hw6f).
+		return nil, fmt.Errorf("source %q: eBay is not wired for compute yet (nagus-hw6f)", s.Name)
+	}
 	conn, err := buildConnectorForSource(s, cc, o)
 	if err != nil {
 		return nil, err
@@ -553,6 +563,16 @@ func buildSourceIngester(s SourceConfig, cc CategoryConfig, st store.Store, o ca
 			ing.MailStateWindow = promoStateWindow(s)
 		}
 		return ing, nil
+	case "compute":
+		ing, err := category.NewComputeIngester(conn, category.ComputeDeps{
+			Store: st, Logf: o.logf, Sanitizer: o.sanitizer, DefaultCondition: s.DefaultCondition,
+			BudgetCents: cc.BudgetCents, StaleAfter: staleAfter, Offers: o.offers,
+			OfferRetention: offerRetention, OfferExpireAfter: expireAfter,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("source %q: %w", s.Name, err)
+		}
+		return ing, nil
 	case "release":
 		// A release signal is not an offer: no offer layer, no retention purge.
 		return category.NewReleaseIngester(conn, category.ReleaseDeps{Store: st, Logf: o.logf, Sanitizer: o.sanitizer}), nil
@@ -598,6 +618,8 @@ func buildSurface(cat string, cc CategoryConfig, st store.Store, o categoryOpts)
 			return nil, err
 		}
 		return category.NewWineSurface(deps), nil
+	case "compute":
+		return category.NewComputeSurface(category.ComputeDeps{Store: st, BudgetCents: cc.BudgetCents, Logf: o.logf}), nil
 	case "release":
 		return category.NewReleaseSurface(category.ReleaseDeps{Store: st, FreshDays: cc.ReleaseFreshDays, Logf: o.logf}), nil
 	default:

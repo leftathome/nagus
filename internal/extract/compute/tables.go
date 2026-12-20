@@ -1,0 +1,230 @@
+package compute
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// The model and chip tables are compiled into nagus. A string attribute is
+// only ever a member of these tables or built from a captured digit group
+// validated against a closed set, so no listing text reaches an attribute.
+
+// Classes.
+const (
+	ClassServer = "server"
+	ClassSFF    = "sff"
+	ClassSBC    = "sbc"
+	ClassMac    = "mac"
+)
+
+// modelEntry is one row of the model table. NVMe and Bays are the chassis
+// facts of section 2 of the design; -1 means "not checked", which leaves the
+// attribute absent (a model missing here has neither attribute).
+type modelEntry struct {
+	re    *regexp.Regexp
+	class string
+	model string // canonical name; when empty, build() derives it from the match
+	build func(m []string) string
+	chip  string // chip implied by the model (sbc), else ""
+	gen   string // chip_gen implied by the model (sbc), else ""
+	nvme  int
+	bays  int
+}
+
+func entry(class, model, pattern string) modelEntry {
+	return modelEntry{re: regexp.MustCompile(`(?i)` + pattern), class: class, model: model, nvme: -1, bays: -1}
+}
+
+func sbc(model, pattern, chip, gen string) modelEntry {
+	e := entry(ClassSBC, model, pattern)
+	e.chip, e.gen = chip, gen
+	return e
+}
+
+// models is tried in order; the first match wins, so a longer name precedes
+// the shorter one it contains.
+//
+// nvme/bays are filled ONLY for the entries below that carry them. Every other
+// model leaves them absent; rows are added when someone has checked a manual
+// (design section 2).
+var models = func() []modelEntry {
+	var t []modelEntry
+	// mac
+	t = append(t,
+		entry(ClassMac, "Mac mini", `\bmac\s?mini\b`),
+		entry(ClassMac, "Mac Studio", `\bmac\s?studio\b`),
+	)
+	// sbc: the chip is implied by the model.
+	t = append(t,
+		sbc("Raspberry Pi CM5", `\b(?:raspberry\s?pi\s*)?(?:cm5|compute\s+module\s*5)\b`, "BCM2712", "bcm2712"),
+		sbc("Raspberry Pi 5", `\braspberry\s?pi\s*5\b`, "BCM2712", "bcm2712"),
+		sbc("Raspberry Pi 4", `\braspberry\s?pi\s*4\b`, "BCM2711", "bcm2711"),
+		sbc("Orange Pi 5 Plus", `\borange\s?pi\s*5\s*(?:plus|\+)`, "RK3588", "rk3588"),
+		sbc("Orange Pi 5", `\borange\s?pi\s*5\b`, "RK3588S", "rk3588"),
+		sbc("Rock 5B", `\brock\s?5b\b`, "RK3588", "rk3588"),
+	)
+	// The Raspberry Pi 5 has no M.2 slot of its own (PCIe is exposed on an FFC
+	// connector for a HAT), so its count is a 0. It is the only row filled.
+	for i := range t {
+		if t[i].model == "Raspberry Pi 5" {
+			t[i].nvme = 0
+		}
+	}
+	// sff: ThinkCentre Tiny (q suffix), EliteDesk/ProDesk Mini, OptiPlex Micro.
+	for _, id := range []string{"M710q", "M720q", "M910q", "M920q", "M70q", "M75q", "M90q"} {
+		// nvme/bays stay unset: several of these span generations whose slot
+		// counts differ, and nobody has checked them (design section 2).
+		t = append(t, entry(ClassSFF, id, `\b`+strings.ToLower(id)+`\b`))
+	}
+	{
+		e := entry(ClassSFF, "", `\b(elitedesk|prodesk)\s*(\d{3})\s*g([3-9])\s*(?:mini|dm|desktop mini)\b`)
+		e.build = func(m []string) string {
+			name := "EliteDesk"
+			if strings.EqualFold(m[1], "prodesk") {
+				name = "ProDesk"
+			}
+			return name + " " + m[2] + " G" + m[3] + " Mini"
+		}
+		t = append(t, e)
+	}
+	{
+		e := entry(ClassSFF, "", `\boptiplex\s*([357]\d{3})\s*(?:micro|mff)\b`)
+		e.build = func(m []string) string { return "OptiPlex " + m[1] + " Micro" }
+		t = append(t, e)
+	}
+	{
+		e := entry(ClassSFF, "", `\bbeelink\s*(ser|sei|eq|gti)\s?(\d{1,2})\b`)
+		e.build = func(m []string) string { return "Beelink " + strings.ToUpper(m[1]) + m[2] }
+		t = append(t, e)
+	}
+	{
+		e := entry(ClassSFF, "Minisforum MS-01", `\b(?:minisforum\s*)?ms-?01\b`)
+		t = append(t, e)
+	}
+	{
+		e := entry(ClassSFF, "", `\bminisforum\s*(um|hx|bd)\s?(\d{2,4})\b`)
+		e.build = func(m []string) string { return "Minisforum " + strings.ToUpper(m[1]) + m[2] }
+		t = append(t, e)
+	}
+	t = append(t, entry(ClassSFF, "NUC", `\b(?:intel\s*)?nuc\s?\d{0,2}\b`))
+	// server: Dell PowerEdge and HPE ProLiant. Bay counts vary by SKU, so they
+	// are read from the listing, never from here. A bare R-number is a Dell
+	// server, but a bare T-number is also a ThinkPad or an HP thin client, so
+	// the T series needs "PowerEdge" or "Dell" in front.
+	{
+		e := entry(ClassServer, "", `\b(?:(?:dell\s+)?poweredge\s*)?(r)(420|430|440|520|540|620|630|640|720|730|740|820|830)(xd)?\b`)
+		e.build = func(m []string) string { return strings.ToUpper(m[1]) + m[2] + strings.ToLower(m[3]) }
+		t = append(t, e)
+	}
+	{
+		e := entry(ClassServer, "", `\b(?:(?:dell\s+)?poweredge|dell)\s*(t)(430|440|630|640)(xd)?\b`)
+		e.build = func(m []string) string { return strings.ToUpper(m[1]) + m[2] + strings.ToLower(m[3]) }
+		t = append(t, e)
+	}
+	{
+		e := entry(ClassServer, "", `\b(?:proliant\s*|hp[e]?\s*)?dl\s?(20|60|160|180|325|360|380|385|560|580)\s*gen\s?(\d{1,2})\b`)
+		e.build = func(m []string) string { return "DL" + m[1] + " Gen" + m[2] }
+		t = append(t, e)
+	}
+	return t
+}()
+
+// findModel returns the first model-table row matching text, with its
+// canonical name.
+func findModel(text string) (modelEntry, string, bool) {
+	for _, e := range models {
+		m := e.re.FindStringSubmatch(text)
+		if m == nil {
+			continue
+		}
+		name := e.model
+		if e.build != nil {
+			name = e.build(m)
+		}
+		return e, name, true
+	}
+	return modelEntry{}, "", false
+}
+
+// --- chips ---
+
+var (
+	coreRe   = regexp.MustCompile(`(?i)\bi([3579])[- ]?(\d{4,5})(kf|hk|k|f|h|u|t|g\d)?\b`)
+	xeonERe  = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:intel\s+)?(?:xeon\s+)?\be5-?\s?(26\d{2}|16\d{2})\s*(?:l\s*)?v([234])\b`)
+	xeonSRe  = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:intel\s+)?(?:xeon\s+)?(bronze|silver|gold|platinum)\s*(\d{4})([a-z]?)\b`)
+	ryzenRe  = regexp.MustCompile(`(?i)\bryzen\s*([3579])\s*(\d{4})(hs|hx|h|u|x3d|x|g|e)?\b`)
+	intelNRe = regexp.MustCompile(`(?i)\b(?:intel\s+)?(?:processor\s+)?n(100|95|97|200|305)\b`)
+	appleRe  = regexp.MustCompile(`(?i)\bm([1-5])(?:\s+(pro|max|ultra))?\b`)
+	dualRe   = regexp.MustCompile(`(?i)\b(dual|2)[- ]?(?:cpu|socket|processor|xeon)\b`)
+	quadRe   = regexp.MustCompile(`(?i)\b(quad|4)[- ]?(?:cpu|socket|processor)\b`)
+	singleRe = regexp.MustCompile(`(?i)\b(single|1)[- ]?(?:cpu|socket|processor)\b`)
+)
+
+// socketCount reads a stated socket count ("dual cpu", "2x"): 0 when unstated.
+func socketCount(explicit, text string) int {
+	if explicit != "" {
+		return int(explicit[0] - '0')
+	}
+	switch {
+	case dualRe.MatchString(text):
+		return 2
+	case quadRe.MatchString(text):
+		return 4
+	case singleRe.MatchString(text):
+		return 1
+	}
+	return 0
+}
+
+// findChip returns the canonical chip and chip_gen for a listing of class
+// cls, "" when none is stated. A Xeon without a stated socket count has no
+// chip: the key needs the count and a guess would mix 1- and 2-socket prices.
+func findChip(cls, text string) (chip, gen string) {
+	if cls == ClassMac {
+		if m := appleRe.FindStringSubmatch(text); m != nil {
+			c := "M" + m[1]
+			if m[2] != "" {
+				c += " " + strings.ToUpper(m[2][:1]) + strings.ToLower(m[2][1:])
+			}
+			return c, "apple-m" + m[1]
+		}
+		return "", ""
+	}
+	if m := coreRe.FindStringSubmatch(text); m != nil {
+		sfx := strings.ToUpper(m[3])
+		digits := m[2]
+		// 4-digit SKUs lead with the generation (8500T is 8th), except 11th
+		// gen and later, whose 4-digit SKUs start with 1 (1165G7, 1235U).
+		g := digits[:1]
+		if len(digits) == 5 || digits[0] == '1' {
+			g = digits[:2]
+		}
+		return "i" + m[1] + "-" + digits + sfx, "intel-" + g
+	}
+	if m := xeonERe.FindStringSubmatch(text); m != nil {
+		n := socketCount(m[1], text)
+		if n == 0 {
+			return "", ""
+		}
+		return strconv.Itoa(n) + "x E5-" + m[2] + " v" + m[3], "xeon-e5-v" + m[3]
+	}
+	if m := xeonSRe.FindStringSubmatch(text); m != nil {
+		n := socketCount(m[1], text)
+		if n == 0 {
+			return "", ""
+		}
+		tier := strings.ToUpper(m[2][:1]) + strings.ToLower(m[2][1:])
+		// The second digit of a Scalable SKU is its generation (4114 first,
+		// 4214 second, 4314 third).
+		return strconv.Itoa(n) + "x " + tier + " " + m[3] + strings.ToUpper(m[4]), "xeon-scalable-" + m[3][1:2]
+	}
+	if m := ryzenRe.FindStringSubmatch(text); m != nil {
+		// No chip_gen: a Ryzen model number does not fix its Zen generation.
+		return "Ryzen " + m[1] + " " + m[2] + strings.ToUpper(m[3]), ""
+	}
+	if m := intelNRe.FindStringSubmatch(text); m != nil {
+		return "N" + m[1], "intel-n"
+	}
+	return "", ""
+}

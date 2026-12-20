@@ -2,7 +2,8 @@
 
 - **Status:** proposed 2026-12-15 (nagus-ic1), revised 2026-12-18 for the
   owner's eBay decision (nagus-onw): the reference is built from non-eBay data
-  only. No code yet.
+  only. Slice 1 (extractor and unscored bundle, nagus-bo5z) is implemented;
+  slices 2-5 are not (see "Slice 1 as built", section 6).
 - **Parent:** `2026-07-01-nagus-design.md` (the spine, category = plugin
   bundle). Read that first; this document only fills the compute bundle and
   records the source decisions.
@@ -357,6 +358,42 @@ independent.
    *Tests:* fixture feed to offers in the memory offer store; an interval under
    1 minute fails startup; a link outside the allowed hosts is dropped and
    counted; a malformed feed is an incomplete fetch and expires nothing.
+
+### Slice 1 as built
+
+Where the code made a choice the design left open (nagus-bo5z):
+
+- **Parsing is conservative.** A size counts as RAM or storage only next to a
+  keyword (`16GB RAM`, `SSD 512GB`, `512GB NVMe`) or in the two conventional
+  unlabeled shapes: an SBC's lone size is its RAM, and two unlabeled sizes in
+  ascending order are RAM then storage. One unlabeled size on an sff, server or
+  mac, or two in descending order, leaves both absent. `Gb/s` link speeds,
+  `10GbE` and GPU memory are not capacities. `2x 480GB` multiplies.
+- **A Xeon without a stated socket count has no `chip`** (and so no
+  `model_key`): the key needs the count and a guess would pool 1- and 2-socket
+  prices. `dual cpu`, `2x` and `quad` state it.
+- **Ryzen has a `chip` but no `chip_gen`:** a model number does not fix the Zen
+  generation. A lone Mac size, or a Mac without a chip, has no `model_key`.
+- **SBC kits** (`kit`, `bundle`, `with case/PSU/card`) are `bundle=true`, and a
+  kit's storage is unknown (absent); a bare board is `storage_gb` 0.
+- **`nvme_slots` / `drive_bays`** are filled only for the Raspberry Pi 5 (0
+  NVMe); server bays are read from the listing (`8 bay`, `12x3.5`). Every
+  other row is absent until someone checks its manual: the ThinkCentre Tiny
+  models span generations whose slot counts differ, and nothing was read for
+  them in slice 1.
+- **A part noun rejects a listing even when it names a known model**
+  (`M920q Motherboard`, `Pi 5 Active Cooler`), unless a "with/incl/+" precedes
+  it (a bundle). The T-series PowerEdge needs "PowerEdge" or "Dell" in front,
+  so a ThinkPad or HP thin client `T440`/`t630` is not a server.
+- **Condition:** eBay 2000, 2010, 2020, 2030 and 2500 map to `refurb`; the
+  Shopify words (`Refurbished`, `Used`, `New`) map the same; a bare "new" in a
+  title is not a statement (only `brand new`, `sealed`, `new in box`).
+- **Skips by reason** are in the serve log line (`reasons=lot:2,laptop:1`), and
+  an unpriced listing is `no_price`. An item stored before a rule existed is
+  deleted by the out-of-scope rules, not by `no_price`.
+- **eBay + compute is refused at startup** until slice 3.
+- **Exposure:** the compute attributes are in both the row-detail and the
+  constrained-attribute lists, so they are served even for an ungated source.
 
 ## 7. Open questions
 
