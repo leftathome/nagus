@@ -27,6 +27,7 @@ import (
 	"github.com/leftathome/nagus/internal/pipeline"
 	"github.com/leftathome/nagus/internal/promo"
 	"github.com/leftathome/nagus/internal/store"
+	valcompute "github.com/leftathome/nagus/internal/valuation/compute"
 	"github.com/leftathome/nagus/internal/watch"
 )
 
@@ -61,6 +62,8 @@ type server struct {
 	promo *promo.Metrics
 	// janitor is the deals mailbox janitor (nagus-c0s); nil when off.
 	janitor *imapmail.Janitor
+	// computeTally is the compute outcome gauge of the latest surface pass; nil when off.
+	computeTally *valcompute.Tally
 	// serveUngatedText serves the text of sources that crossed only the
 	// in-process Passthrough (NAGUS_DEV_SERVE_UNGATED_TEXT, local development
 	// only; nagus-rgf). Off: such rows are served with text withheld.
@@ -162,6 +165,9 @@ func (s *server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	writeIMAPAuthMetrics(w, s.ingesters)
 	writeURLDropMetrics(w, s.ingesters)
 	writeJanitorMetrics(w, s.janitor)
+	if s.computeTally != nil {
+		s.computeTally.WriteMetrics(w)
+	}
 	if len(ebaySources) == 0 {
 		return
 	}
@@ -456,6 +462,7 @@ func runServe(args []string) error {
 		opts.promo = promoRuntimeFromEnv(logf)
 	}
 
+	opts.computeTally = &valcompute.Tally{}
 	surfaces := make(map[string]*pipeline.Surface, len(cfg.Categories))
 	for name, cc := range cfg.Categories {
 		sf, serr := buildSurface(name, cc, st, opts)
@@ -490,6 +497,7 @@ func runServe(args []string) error {
 	srv := &server{
 		ingesters: ingesters, surfaces: surfaces, store: st, defaultCategory: def, watches: watches, offers: offerStore,
 		sanitizer: opts.sanitizer, deals: opts.deals, sourcePolicies: buildSourcePolicies(cfg.Sources, ingesters),
+		computeTally: opts.computeTally,
 	}
 	if opts.promo != nil {
 		srv.promo = opts.promo.metrics

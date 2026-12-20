@@ -11,6 +11,7 @@ import (
 
 	"github.com/leftathome/nagus/internal/pipeline"
 	"github.com/leftathome/nagus/internal/store"
+	valcompute "github.com/leftathome/nagus/internal/valuation/compute"
 )
 
 // computeRun loads a run config with one compute source on the fixture store,
@@ -35,7 +36,7 @@ func computeRun(t *testing.T, categoryJSON string) (pipeline.IngestResult, *serv
 		t.Fatalf("LoadRunConfig: %v", err)
 	}
 	st := store.NewMemoryStore()
-	o := categoryOpts{}
+	o := categoryOpts{computeTally: &valcompute.Tally{}}
 	ing, err := buildIngester(rc.Sources[0], rc.Categories["compute"], st, o)
 	if err != nil {
 		t.Fatalf("buildIngester: %v", err)
@@ -50,7 +51,7 @@ func computeRun(t *testing.T, categoryJSON string) (pipeline.IngestResult, *serv
 	}
 	return res, &server{
 		ingesters: []*pipeline.Ingester{ing}, surfaces: map[string]*pipeline.Surface{"compute": surf},
-		store: st, defaultCategory: "compute", serveUngatedText: true,
+		store: st, defaultCategory: "compute", serveUngatedText: true, computeTally: o.computeTally,
 	}
 }
 
@@ -148,5 +149,51 @@ func TestComputeAttributesAreExposureConstrained(t *testing.T) {
 	}
 	if d := rowDetails(attrs); d["compute_class"] != "sff" || d["ram_gb"] != "16" {
 		t.Fatalf("rowDetails = %v", d)
+	}
+}
+
+// The surface pass behind /search feeds nagus_compute_items on /metrics, and
+// every unscored row says why in its rationale (the fixture store has too few
+// comparables for any verdict).
+func TestComputeOutcomeMetricAfterSearch(t *testing.T) {
+	_, srv := computeRun(t, `{}`)
+	if body := do(t, srv, http.MethodGet, "/metrics").Body.String(); strings.Contains(body, "nagus_compute_items") {
+		t.Fatal("gauge exported before any pass")
+	}
+	do(t, srv, http.MethodGet, "/search?category=compute")
+	body := do(t, srv, http.MethodGet, "/metrics").Body.String()
+	for _, w := range []string{
+		`nagus_compute_items{class="sff",outcome="below_min_samples"} 3`,
+		`nagus_compute_items{class="sbc",outcome="below_min_samples"} 1`,
+		`nagus_compute_items{class="sff",outcome="scored"} 0`,
+	} {
+		if !strings.Contains(body, w) {
+			t.Errorf("/metrics lacks %s", w)
+		}
+	}
+}
+
+func TestComputeScoreConfigLoads(t *testing.T) {
+	load := func(cat string) error {
+		p := filepath.Join(t.TempDir(), "c.json")
+		body := `{"sources":[],"categories":{"compute":` + cat + `}}`
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := LoadRunConfig(p)
+		return err
+	}
+	if err := load(`{"conditionFactors":{"new":1.5},"ramCentsPerGB":{"sff":250},"storageCentsPerGB":{"hdd":2},"minReferenceSamples":7}`); err != nil {
+		t.Fatalf("valid score config: %v", err)
+	}
+	for _, bad := range []string{`{"conditionFactors":{"mint":1}}`, `{"conditionFactors":{"new":0}}`, `{"minReferenceSamples":1}`, `{"ramCentsPerGB":{"mac":1}}`} {
+		if err := load(bad); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	cc := CategoryConfig{ConditionFactors: map[string]float64{"new": 1.5}, MinReferenceSamples: 7}
+	got := cc.computeScore()
+	if got.ConditionFactors["new"] != 1.5 || got.ConditionFactors["used"] != 1 || got.MinSamples != 7 || got.RAMCentsPerGB["sff"] != 200 {
+		t.Errorf("computeScore = %+v: want the override with the other defaults kept", got)
 	}
 }

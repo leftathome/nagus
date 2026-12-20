@@ -55,11 +55,12 @@ A fourth category, **release**, carries unpriced signals about upcoming
 bottlings -- TTB label approvals (`ttbcola` source) -- never offers.
 
 A fifth category, **compute** (servers, small form factor PCs, single board
-computers, Mac mini / Mac Studio), has its extractor and category bundle but is
-not scored yet: listings surface unranked (verdict `unknown-no-reference`)
-with typed specs (`compute_class`, `model`, `chip`, `ram_gb`, `storage_gb`,
-`model_key`, ...; an unknown spec is absent, never 0). Scoring against a
-non-eBay reference and its sources follow in later slices. See
+computers, Mac mini / Mac Studio), is scored against a reference built from
+non-eBay listings only (eBay listings are scored, never a source; below 5
+comparables of a model key there is no verdict, `unknown-no-reference`).
+Listings carry typed specs (`compute_class`, `model`, `chip`, `ram_gb`, `storage_gb`,
+`model_key`, ...; an unknown spec is absent, never 0). eBay and the store
+sources follow in later slices. See
 [`docs/design/2026-12-15-compute-category.md`](docs/design/2026-12-15-compute-category.md).
 
 ## Design

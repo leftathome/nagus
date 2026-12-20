@@ -50,6 +50,18 @@ type Surface struct {
 	// Now is the clock an offer's source-stated end (EndsAt) is compared
 	// with; nil = time.Now.
 	Now func() time.Time
+	// AfterPass, when set, is called once per request with every candidate
+	// the pass considered and what became of it (nagus-ly0d: compute's
+	// outcome counters). It runs before the caller's limit is applied.
+	AfterPass func(q store.Query, considered []Considered)
+}
+
+// Considered is one candidate of a surface pass: FilterReason is non-empty
+// when the hard filter dropped it, else Signal is its deal signal.
+type Considered struct {
+	Item         item.Item
+	FilterReason string
+	Signal       score.DealSignal
 }
 
 func (s *Surface) now() time.Time {
@@ -135,8 +147,10 @@ func (s *Surface) Surface(ctx context.Context, q store.Query) (SurfaceResult, er
 	// (nagus-c6l: on the order of 100 items logged 334 times each in a week).
 	filtered := map[string]int{}
 	example := map[string]string{}
+	var considered []Considered
 	for _, it := range items {
 		if ok, reason := s.Filter.Pass(it); !ok {
+			considered = append(considered, Considered{Item: it, FilterReason: reason})
 			if filtered[reason] == 0 {
 				example[reason] = it.ID
 			}
@@ -154,6 +168,7 @@ func (s *Surface) Surface(ctx context.Context, q store.Query) (SurfaceResult, er
 				sig = v
 			}
 		}
+		considered = append(considered, Considered{Item: it, Signal: sig})
 		sc := Scored{Item: it, Signal: sig, Score: score.ScoreItem(it, sig)}
 		if sm, ok := sums[it.ID]; ok {
 			sc.Offer = &sm
@@ -161,6 +176,9 @@ func (s *Surface) Surface(ctx context.Context, q store.Query) (SurfaceResult, er
 		out.Items = append(out.Items, sc)
 	}
 	out.Filtered = len(out.Items)
+	if s.AfterPass != nil {
+		s.AfterPass(q, considered)
+	}
 	if n := len(items) - len(out.Items); n > 0 {
 		s.logf("surface: %s: filtered out %d of %d: %s", q.Category, n, len(items), summariseReasons(filtered, example, maxLoggedReasons))
 	}

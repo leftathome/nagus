@@ -1,20 +1,22 @@
 package category
 
 import (
+	"context"
 	"time"
 
 	extcompute "github.com/leftathome/nagus/internal/extract/compute"
+	"github.com/leftathome/nagus/internal/item"
 	"github.com/leftathome/nagus/internal/listing"
 	"github.com/leftathome/nagus/internal/offer"
 	"github.com/leftathome/nagus/internal/pipeline"
 	"github.com/leftathome/nagus/internal/score"
 	"github.com/leftathome/nagus/internal/store"
+	valcompute "github.com/leftathome/nagus/internal/valuation/compute"
 )
 
-// The compute category (servers, SFF PCs, SBCs, Mac mini / Mac Studio) is
-// registered but UNSCORED in slice 1 (docs/design/2026-12-15-compute-category.md):
-// every listing that passes the hard filter surfaces with verdict
-// unknown-no-reference and tier unranked. The reference and score are slice 2.
+// The compute category (servers, SFF PCs, SBCs, Mac mini / Mac Studio;
+// docs/design/2026-12-15-compute-category.md). Listings are scored against a
+// reference built from non-eBay comparables only (internal/valuation/compute).
 
 // ComputeDeps are the injectable dependencies of the compute bundle.
 type ComputeDeps struct {
@@ -28,6 +30,13 @@ type ComputeDeps struct {
 	DefaultCondition string
 	// BudgetCents is the hard filter's price cap; 0 = none.
 	BudgetCents int64
+
+	// Score is the reference/score config (condition factors, credits, minimum
+	// samples); unset parts take internal/valuation/compute.DefaultConfig.
+	Score valcompute.Config
+	// Tally, when set, receives the outcome counts of each whole-category
+	// surface pass (nagus_compute_items).
+	Tally *valcompute.Tally
 
 	StaleAfter       time.Duration
 	Offers           offer.Store
@@ -49,10 +58,60 @@ func ComputeFilter(budgetCents int64) score.Filter {
 	}
 }
 
-// NewComputeSurface builds the read half. There is no Valuate: slice 1 scores
-// nothing.
+// NewComputeSurface builds the read half: hard filter, then the score against
+// the non-eBay reference, and one outcome count per considered item.
 func NewComputeSurface(deps ComputeDeps) *pipeline.Surface {
-	return &pipeline.Surface{Store: deps.Store, Filter: ComputeFilter(deps.BudgetCents), Logf: deps.Logf}
+	src := &valcompute.Source{Store: deps.Store, Config: deps.Score}
+	return &pipeline.Surface{
+		Store:  deps.Store,
+		Filter: ComputeFilter(deps.BudgetCents),
+		Valuate: func(ctx context.Context, it item.Item) (score.DealSignal, error) {
+			ix, err := src.Index(ctx)
+			if err != nil {
+				return score.DealSignal{}, err
+			}
+			return ix.Assess(it).Signal(), nil
+		},
+		AfterPass: func(q store.Query, considered []pipeline.Considered) {
+			counts := map[[2]string]int{}
+			for _, c := range considered {
+				class := c.Item.Attributes["compute_class"]
+				if class == "" {
+					class = "unknown"
+				}
+				counts[[2]string{class, computeOutcome(c, deps.BudgetCents)}]++
+			}
+			if deps.Logf != nil {
+				deps.Logf("compute: surface pass: %s", valcompute.Summary(counts))
+			}
+			// A narrowed query (text, price cap) sees part of the category;
+			// only a whole-category pass is the gauge.
+			if deps.Tally != nil && q.Text == "" && q.MaxPriceCents == 0 {
+				deps.Tally.Set(counts)
+			}
+		},
+		Logf: deps.Logf,
+	}
+}
+
+// computeOutcome names what became of one considered item. Exactly one
+// outcome per item, so the counts sum to the items considered.
+func computeOutcome(c pipeline.Considered, budgetCents int64) string {
+	if c.FilterReason != "" {
+		// The filter's other predicates cannot fail a stored compute item:
+		// price (unpriced, over budget) is checked first, condition last.
+		if c.Item.PriceCents <= 0 || (budgetCents > 0 && c.Item.PriceCents > budgetCents) {
+			return valcompute.OutcomeFilteredPrice
+		}
+		return valcompute.OutcomeFilteredCondition
+	}
+	if c.Signal.HasReference {
+		return valcompute.OutcomeScored
+	}
+	if c.Signal.Reason == "" {
+		return valcompute.OutcomeValuationError
+	}
+	return c.Signal.Reason
 }
 
 // NewComputeIngester builds the ingest half for one source connector. It

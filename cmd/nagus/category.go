@@ -24,6 +24,7 @@ import (
 	"github.com/leftathome/nagus/internal/pipeline"
 	"github.com/leftathome/nagus/internal/shipping"
 	"github.com/leftathome/nagus/internal/store"
+	valcompute "github.com/leftathome/nagus/internal/valuation/compute"
 )
 
 // supportedCategory reports whether a category bundle is wired into the CLI.
@@ -39,6 +40,9 @@ func supportedCategory(cat string) bool {
 type categoryOpts struct {
 	logf func(string, ...any)
 	http *http.Client
+
+	// computeTally receives compute's outcome counts for /metrics; nil = none.
+	computeTally *valcompute.Tally
 
 	hddOffline     bool
 	hddMinCapacity float64
@@ -619,7 +623,9 @@ func buildSurface(cat string, cc CategoryConfig, st store.Store, o categoryOpts)
 		}
 		return category.NewWineSurface(deps), nil
 	case "compute":
-		return category.NewComputeSurface(category.ComputeDeps{Store: st, BudgetCents: cc.BudgetCents, Logf: o.logf}), nil
+		return category.NewComputeSurface(category.ComputeDeps{
+			Store: st, BudgetCents: cc.BudgetCents, Logf: o.logf, Score: cc.computeScore(), Tally: o.computeTally,
+		}), nil
 	case "release":
 		return category.NewReleaseSurface(category.ReleaseDeps{Store: st, FreshDays: cc.ReleaseFreshDays, Logf: o.logf}), nil
 	default:
