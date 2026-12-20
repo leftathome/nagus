@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"time"
 
+	"github.com/leftathome/nagus/internal/connector/rpilocator"
 	valcompute "github.com/leftathome/nagus/internal/valuation/compute"
 )
 
@@ -15,7 +17,7 @@ import (
 type SourceConfig struct {
 	Name            string `json:"name"`
 	Category        string `json:"category"`
-	Type            string `json:"type"` // see buildConnectorForSource (category.go): ebay, zillapi, shopify, vinoshipper, commerce7, orderport, dynamics365, imap, ttbcola
+	Type            string `json:"type"` // see buildConnectorForSource (category.go): ebay, zillapi, shopify, vinoshipper, commerce7, orderport, dynamics365, imap, ttbcola, rpilocator
 	IntervalMinutes int    `json:"intervalMinutes"`
 	// SecretRef is parsed but not yet consumed: secrets currently flow via
 	// global env/ExternalSecret. Reserved for per-source secret wiring in a
@@ -301,6 +303,15 @@ func LoadRunConfig(path string) (RunConfig, error) {
 			return RunConfig{}, fmt.Errorf("source %q: duplicate name", s.Name)
 		}
 		seen[s.Name] = true
+		if s.Type == "rpilocator" {
+			// Terms of use: at most 1 request per minute, offer-only (nagus-xlpp).
+			if time.Duration(s.IntervalMinutes)*time.Minute < rpilocator.MinInterval {
+				return RunConfig{}, fmt.Errorf("source %q: rpilocator intervalMinutes must be at least 1 (its terms allow one request per minute)", s.Name)
+			}
+			if s.Category != "" {
+				return RunConfig{}, fmt.Errorf("source %q: rpilocator is offer-only; remove category", s.Name)
+			}
+		}
 		// An EMPTY category means an OFFER-ONLY source (gate-at-eval,
 		// nagus-7yq): it feeds the offer store and nothing evaluates it. This is
 		// how a source can be collected speculatively -- accumulating history for

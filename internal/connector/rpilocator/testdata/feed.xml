@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:taxo="http://purl.org/rss/1.0/modules/taxonomy/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+	<channel>
+		<title>rpilocator.com</title>
+		<link>https://rpilocator.com</link>
+		<description>Find Raspberry Pi Computers in Stock</description>
+		<lastBuildDate>Fri, 18 Dec 2026 13:02:05 GMT</lastBuildDate>
+		<image>
+			<url>https://rpilocator.com/favicon.png</url>
+			<title>rpilocator.com</title>
+			<link>https://rpilocator.com/</link>
+			<width>32</width>
+			<height>32</height>
+		</image>
+		<item>
+			<title>Stock Alert (NL): RPi 5 - 4GB RAM is In Stock at Kiwi Elec.</title>
+			<description>Stock Alert (NL): RPi 5 - 4GB RAM is In Stock at Kiwi Elec.</description>
+			<link>https://rpilocator.com?vendor=kiwinl&amp;utm_source=feed&amp;utm_medium=rss</link>
+			<category>kiwinl</category>
+			<category>NL</category>
+			<category>PI5</category>
+			<guid isPermaLink="false">1509C250-0986-42F1-8DD56F94ABC63181</guid>
+			<pubDate>Fri, 18 Dec 2026 13:02:05 GMT</pubDate>
+		</item>
+		<item>
+			<title>Stock Alert (US): Raspberry Pi Zero 2 W is In Stock at Adafruit 2 units in stock.</title>
+			<description>Stock Alert (US): Raspberry Pi Zero 2 W is In Stock at Adafruit 2 units in stock.</description>
+			<link>https://rpilocator.com?vendor=adafruit&amp;utm_source=feed&amp;utm_medium=rss</link>
+			<category>adafruit</category>
+			<category>US</category>
+			<category>PIZERO2</category>
+			<guid isPermaLink="false">46F241A1-994E-46F4-A5F42F618944DA70</guid>
+			<pubDate>Fri, 18 Dec 2026 12:17:08 GMT</pubDate>
+		</item>
+		<item>
+			<title>Stock Alert (SE): Raspberry Pi Zero 2 W is In Stock at electro:kit</title>
+			<description>Stock Alert (SE): Raspberry Pi Zero 2 W is In Stock at electro:kit</description>
+			<link>https://rpilocator.com?vendor=electrokit&amp;utm_source=feed&amp;utm_medium=rss</link>
+			<category>electrokit</category>
+			<category>SE</category>
+			<category>PIZERO2</category>
+			<guid isPermaLink="false">D26F9F32-B2F0-40DC-8D8A26DD337FCB9C</guid>
+			<pubDate>Fri, 18 Dec 2026 11:50:07 GMT</pubDate>
+		</item>
+		<item>
+			<title>Stock Alert (SE): RPi 4 Model B - 1GB RAM is In Stock at electro:kit</title>
+			<description>Stock Alert (SE): RPi 4 Model B - 1GB RAM is In Stock at electro:kit</description>
+			<link>https://rpilocator.com?vendor=electrokit&amp;utm_source=feed&amp;utm_medium=rss</link>
+			<category>electrokit</category>
+			<category>SE</category>
+			<category>PI4</category>
+			<guid isPermaLink="false">8F1C4520-5716-4802-839F73BF37E05303</guid>
+			<pubDate>Thu, 17 Dec 2026 13:02:06 GMT</pubDate>
+		</item>
+		<item>
+			<title>Stock Alert (DK): RPi CM4 - 2GB RAM, 16GB MMC, No Wifi is In Stock at Jkollerup.dk</title>
+			<description>Stock Alert (DK): RPi CM4 - 2GB RAM, 16GB MMC, No Wifi is In Stock at Jkollerup.dk</description>
+			<link>https://rpilocator.com?vendor=jkollerup&amp;utm_source=feed&amp;utm_medium=rss</link>
+			<category>jkollerup</category>
+			<category>DK</category>
+			<category>CM4</category>
+			<guid isPermaLink="false">3A57B4C4-93ED-42B9-9D65D9EECE1754F8</guid>
+			<pubDate>Wed, 16 Dec 2026 13:02:22 GMT</pubDate>
+		</item>
+		<item>
+			<title>Stock Alert (NL): Raspberry Pi Zero 2 W is In Stock at Kiwi Elec.</title>
+			<description>Stock Alert (NL): Raspberry Pi Zero 2 W is In Stock at Kiwi Elec.</description>
+			<link>https://rpilocator.com?vendor=kiwinl&amp;utm_source=feed&amp;utm_medium=rss</link>
+			<category>kiwinl</category>
+			<category>NL</category>
+			<category>PIZERO2</category>
+			<guid isPermaLink="false">76F0BAE9-802D-440D-943A91145B40AFE5</guid>
+			<pubDate>Wed, 16 Dec 2026 09:42:04 GMT</pubDate>
+		</item>
+	</channel>
+</rss>

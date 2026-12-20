@@ -360,6 +360,16 @@ independent.
    1 minute fails startup; a link outside the allowed hosts is dropped and
    counted; a malformed feed is an incomplete fetch and expires nothing.
 
+### Slice 5 as built (nagus-xlpp)
+
+- The live feed's item links are `https://rpilocator.com?vendor=<v>&utm_...`
+  (not retailer URLs), so the link policy pins to rpilocator.com. Categories
+  are vendor, country, model, in that order; each becomes an aspect only if it
+  matches a strict token shape. Items have a guid (the offer key) and no price.
+- The 1/min floor is in config validation and in `Fetch` (in-memory, so a
+  restart forgets it). Zero items counts as a broken feed, not "all sold out".
+- Open question 4 (restock ping) stays open: decide after two weeks of events.
+
 ### Slice 1 as built
 
 Where the code made a choice the design left open (nagus-bo5z):
