@@ -95,9 +95,9 @@ func (s *StoreSource) Stats() ReferenceStats {
 	return ReferenceStats{s.ebayExcluded.Load(), s.misses.Load(), s.ebayMisses.Load()}
 }
 
-// isEbay reports whether a stored offer came from the eBay connector. Source ids
+// IsEbay reports whether a stored item or offer came from the eBay connector. Source ids
 // are "ebay" or "ebay:<name>" (ebay.Connector.SourceID).
-func isEbay(sourceID string) bool {
+func IsEbay(sourceID string) bool {
 	return sourceID == ebay.SourceID || strings.HasPrefix(sourceID, ebay.SourceID+":")
 }
 
@@ -227,7 +227,7 @@ func toRefOffer(it item.Item) (refOffer, bool) {
 		return refOffer{}, false
 	}
 	return refOffer{
-		ebay:       isEbay(it.SourceID),
+		ebay:       IsEbay(it.SourceID),
 		capacityTB: capTB,
 		condition:  cond,
 		centsPerTB: int64(float64(it.PriceCents)/capTB + 0.5),

@@ -165,9 +165,9 @@ honest answer.
 `release` carries unpriced facts about upcoming bottlings (TTB label
 approvals), never offers.
 
-`compute` (`internal/extract/compute`, `internal/category/compute.go`) is
-unscored until slice 2 (nagus-ly0d): the surface has no `Valuate`, so rows are
-`unknown-no-reference` / `unranked`. Its extractor is regex plus compiled
+`compute` (`internal/extract/compute`, `internal/category/compute.go`,
+`internal/valuation/compute`) is scored against a reference built from
+**non-eBay listings only** (see Scoring below). Its extractor is regex plus compiled
 tables; a string attribute is a closed enum, a table name, or a canonical form
 built from validated digits. Unknown = attribute absent; none = present `0`
 (only when the listing or the class rule says so). A source may declare
@@ -193,6 +193,20 @@ eBay API License s.9.5 bars using eBay Content to suggest or model prices
 (owner decision 2026-12-18, nagus-onw). eBay listings are still scored against
 it. A bucket that eBay alone filled now has no reference; `StoreSource.Stats()`
 and the refresh log line count the exclusions and the misses they cause.
+
+### Compute reference
+
+`valuation/compute.Build` indexes stored compute items by `model_key` as
+used-condition, bare-key prices; an item whose source is eBay (`hdd.IsEbay`) is
+never indexed. A listing's reference is the median of the OTHER indexed
+listings of its key; below 5 (`minReferenceSamples`) it gets
+`unknown-no-reference`, unranked, with the reason in the rationale, and there
+is no fallback. Condition factors and RAM/storage credits are config
+(`categories.compute`). Every pass counts items by outcome
+(`pipeline.Surface.AfterPass` -> `nagus_compute_items{class,outcome}`, latest
+whole-category pass); the counts sum to the items considered. Watch it after a
+deploy: `below_min_samples` is expected to dominate until more non-eBay
+sources exist. The `hdd` category does not yet share this code.
 
 ## Deployment
 

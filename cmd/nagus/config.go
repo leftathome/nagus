@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+
+	valcompute "github.com/leftathome/nagus/internal/valuation/compute"
 )
 
 // SourceConfig is one ingest source. type selects the connector builder;
@@ -242,6 +244,22 @@ type CategoryConfig struct {
 	// release: how many days after approval a label counts as new (verdict
 	// new-label; default 30), after which it is a quiet old-label candidate.
 	ReleaseFreshDays int `json:"releaseFreshDays,omitempty"`
+
+	// compute: the reference/score priors (design section 3). All optional;
+	// each key set here overrides that one default of
+	// valuation/compute.DefaultConfig. They are unmeasured starting values.
+	ConditionFactors    map[string]float64 `json:"conditionFactors,omitempty"`
+	RAMCentsPerGB       map[string]int64   `json:"ramCentsPerGB,omitempty"`
+	StorageCentsPerGB   map[string]int64   `json:"storageCentsPerGB,omitempty"`
+	MinReferenceSamples int                `json:"minReferenceSamples,omitempty"`
+}
+
+// computeScore is the compute reference config of cc, defaults filled.
+func (cc CategoryConfig) computeScore() valcompute.Config {
+	return valcompute.Config{
+		ConditionFactors: cc.ConditionFactors, RAMCentsPerGB: cc.RAMCentsPerGB,
+		StorageCentsPerGB: cc.StorageCentsPerGB, MinSamples: cc.MinReferenceSamples,
+	}.WithDefaults()
 }
 
 // RunConfig is the whole deployment declaration: what to ingest and what to
@@ -268,6 +286,11 @@ func LoadRunConfig(path string) (RunConfig, error) {
 	}
 	if len(c.Categories) == 0 {
 		return RunConfig{}, fmt.Errorf("config %q: at least one category is required", path)
+	}
+	if cc, ok := c.Categories["compute"]; ok {
+		if err := cc.computeScore().Validate(); err != nil {
+			return RunConfig{}, fmt.Errorf("config %q: categories.compute: %w", path, err)
+		}
 	}
 	seen := map[string]bool{}
 	for i, s := range c.Sources {

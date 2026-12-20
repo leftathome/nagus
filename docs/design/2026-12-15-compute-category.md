@@ -2,8 +2,9 @@
 
 - **Status:** proposed 2026-12-15 (nagus-ic1), revised 2026-12-18 for the
   owner's eBay decision (nagus-onw): the reference is built from non-eBay data
-  only. Slice 1 (extractor and unscored bundle, nagus-bo5z) is implemented;
-  slices 2-5 are not (see "Slice 1 as built", section 6).
+  only. Slices 1 (extractor, nagus-bo5z) and 2 (reference and score, nagus-ly0d) are
+  implemented; slices 3-5 are not (see "Slice 1 as built" and "Slice 2 as
+  built", section 6).
 - **Parent:** `2026-07-01-nagus-design.md` (the spine, category = plugin
   bundle). Read that first; this document only fills the compute bundle and
   records the source decisions.
@@ -411,6 +412,51 @@ Where the code made a choice the design left open (nagus-bo5z):
 - **eBay + compute is refused at startup** until slice 3.
 - **Exposure:** the compute attributes are in both the row-detail and the
   constrained-attribute lists, so they are served even for an ungated source.
+
+### Slice 2 as built
+
+Where the code made a choice the design left open (nagus-ly0d,
+`internal/valuation/compute`, `internal/category/compute.go`):
+
+- **eBay exclusion reuses `hdd.IsEbay`** (the former unexported `isEbay`,
+  exported, not forked). `Build` drops an eBay item before any other check;
+  nothing configures it. Tested: a reference is identical with and without
+  eBay items under `ebay` and `ebay:<name>`, and an eBay item is itself scored.
+- **A store listing needs 5 OTHER comparables too.** With exactly 5 non-eBay
+  listings of a key, each of them sees 4 and is `below_min_samples`; the eBay
+  listings of that key see 5 and are scored. The listing under test is never
+  in its own reference.
+- **Config** (`categories.compute` in `config.json`, all optional, each key
+  overrides one default): `conditionFactors` (`new` 1.35, `open-box` 1.20,
+  `refurb` 1.10, `used` 1.00), `ramCentsPerGB` (`sff` 200, `server` 100),
+  `storageCentsPerGB` (`ssd` 6, `hdd` 1), `minReferenceSamples` (5; 1 is
+  refused as a self-reference, 0 means the default). An unknown condition,
+  class or kind, or a non-positive factor, fails startup. The defaults are the
+  design's unmeasured priors, in `valuation/compute.DefaultConfig`.
+- **Comparability is one rule for reference and score**, checked in this order:
+  `no_model_key`, `auction`, `bundle`, `non_usd`, unpriced (`filtered_price`),
+  a condition with no factor (`filtered_condition`), `spec_unknown`,
+  `credit_exceeds_price` (its equivalent price is <= 0; this also stops the
+  listing itself being scored), then `below_min_samples`, else `scored`.
+- **Outcomes added to the design's list:** `filtered_price` (unpriced or over
+  `budgetCents`; the hard filter's price predicates) and `valuation_error`
+  (the item store could not be read for the reference; the row still surfaces
+  unranked). They keep the sum equal to the items considered.
+- **Hook:** `pipeline.Surface.AfterPass` receives every candidate of a pass
+  with its filter reason or deal signal; `DealSignal.Reason` carries the
+  outcome into the rationale (`unknown-no-reference: no category reference
+  available (below_min_samples)`), tier `unranked`.
+- **The metric is a gauge of the latest whole-category pass.** A query with
+  text or a price cap sees only part of the category, so it is logged
+  (`compute: surface pass: considered=N outcome=n ...`) but does not replace
+  the gauge. `nagus_compute_items{class,outcome}` has every class
+  (`server sff sbc mac unknown`) x outcome series, zeros included, and is
+  absent from `/metrics` until the first pass.
+- **Cache:** the reference snapshot is rebuilt from the item store at most
+  every 5 minutes (as `hdd.StoreSource`), over the 30-day `SeenAt` window. A
+  new listing therefore reaches the reference up to 5 minutes late.
+- **Verdict cuts** are the hdd constants (0.80 / 0.95 / 1.10), copied as
+  constants, not configurable.
 
 ## 7. Open questions
 
