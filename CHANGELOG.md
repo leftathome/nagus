@@ -6,6 +6,24 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Compute extractor now keys real prod listings (nagus-czy9).** Prod's first
+  compute polls (2026-12-21) had 156 rows and 0 scored: 151 had no `model_key`.
+  Over those 156 captured titles keyed rows go from 5 (all sff, 0 of 40 servers) to
+  144 (105 sff, 39 servers). Causes and fixes: server titles from ASUS, Gigabyte,
+  TYAN, ASRock Rack and Supermicro had no model row, so a vendor + part number
+  (only when the title says "server") is now the model; "Dual Intel Xeon" /
+  "Single AMD EPYC" were not read as a socket count; EPYC, Threadripper, Core
+  Ultra and Ryzen AI / "Ryzen 7 H 255" chips were not recognized and a trademark
+  sign after "Ryzen" blocked the match; Intel N150 added. The Beelink Pro / Max /
+  Ultra suffix is now part of the model (SER9 Pro and SER9 MAX are different
+  prices). A "NAS Mini PC" (Beelink ME) is skipped as a storage appliance, as the
+  design says. No valuation change. A server's key needs only model + chip, so
+  RAM absent from the title does not block it (it still leaves the verdict
+  `spec_unknown` where RAM is unknown). Fixture of real titles:
+  `internal/extract/compute/testdata/prod_titles_20261221.tsv`.
+
 ## [0.18.0] - 2026-12-20
 
 ### Upgrade notes

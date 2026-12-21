@@ -69,6 +69,7 @@ var (
 	networkRe    = regexp.MustCompile(`(?i)\b(switch|firewall|router|access point|fortigate|unifi|meraki|ubiquiti|netgear|palo alto|sonicwall|pfsense appliance)\b`)
 	storageAppRe = regexp.MustCompile(`(?i)\b(nas|disk shelf|jbod|das|san|storage array|synology|qnap|netapp)\b`)
 
+	nasRe         = regexp.MustCompile(`(?i)\bnas\b`)
 	sffWordsRe    = regexp.MustCompile(`(?i)\b(mini pc|micro pc|mini desktop|nuc|usff|small form factor|sff|tiny|ultra small form factor)\b`)
 	serverWordsRe = regexp.MustCompile(`(?i)\b(server|poweredge|proliant|rackmount|rack mount|[124]u)\b`)
 	supermicroRe  = regexp.MustCompile(`(?i)\bsupermicro\b`)
@@ -131,6 +132,10 @@ func classify(text string) (class string, me modelEntry, model string, reason st
 	switch {
 	case sbcWordsRe.MatchString(text):
 		return ClassSBC, me, "", ""
+	// A NAS sold as a "Mini PC" (Beelink ME) is a storage appliance (design
+	// section 1), so it is checked before the mini-PC words claim it.
+	case nasRe.MatchString(text):
+		return "", me, "", ReasonStorageAppliance
 	case sffWordsRe.MatchString(text):
 		return ClassSFF, me, "", ""
 	case serverWordsRe.MatchString(text):

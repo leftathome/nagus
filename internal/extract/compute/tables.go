@@ -26,8 +26,9 @@ type modelEntry struct {
 	class string
 	model string // canonical name; when empty, build() derives it from the match
 	build func(m []string) string
-	chip  string // chip implied by the model (sbc), else ""
-	gen   string // chip_gen implied by the model (sbc), else ""
+	need  *regexp.Regexp // when set, the text must also match it (a vendor name alone is not a server)
+	chip  string         // chip implied by the model (sbc), else ""
+	gen   string         // chip_gen implied by the model (sbc), else ""
 	nvme  int
 	bays  int
 }
@@ -94,8 +95,16 @@ var models = func() []modelEntry {
 		t = append(t, e)
 	}
 	{
-		e := entry(ClassSFF, "", `\bbeelink\s*(ser|sei|eq|gti)\s?(\d{1,2})\b`)
-		e.build = func(m []string) string { return "Beelink " + strings.ToUpper(m[1]) + m[2] }
+		// The Pro / Max / Ultra suffix is a different machine at a different price
+		// (SER9 Pro vs SER9 MAX), so it is part of the model.
+		e := entry(ClassSFF, "", `\bbeelink\s*(ser|sei|eq|gti)\s?(\d{1,2})(?:\s+(pro|max|ultra))?\b`)
+		e.build = func(m []string) string {
+			name := "Beelink " + strings.ToUpper(m[1]) + m[2]
+			if m[3] != "" {
+				name += " " + strings.ToUpper(m[3][:1]) + strings.ToLower(m[3][1:])
+			}
+			return name
+		}
 		t = append(t, e)
 	}
 	{
@@ -127,6 +136,28 @@ var models = func() []modelEntry {
 		e.build = func(m []string) string { return "DL" + m[1] + " Gen" + m[2] }
 		t = append(t, e)
 	}
+	// Other server vendors sell under a chassis or board part number
+	// ("Supermicro SYS-1029U-E1CR4", "ASUS RS500A-E11-RS12U"). The vendor must
+	// come from this closed list and the listing must say "server": ASUS alone
+	// also sells desktops. The part number is captured under a charset of
+	// letters, digits, '-' and '/' with at least one digit, so the only listing
+	// text that reaches the model is that bounded token.
+	{
+		e := entry(ClassServer, "", `\b(asus|gigabyte|tyan|asrock\s*rack|supermicro)\s+(?:(?:transport|thunder)\s+hx\s+)?([a-z0-9]{2,}(?:[-/][a-z0-9]+){0,5})\b`)
+		e.need = serverWordsRe
+		e.build = func(m []string) string {
+			part := strings.ToUpper(m[2])
+			if len(part) < 4 || !strings.ContainsAny(part, "0123456789") {
+				return ""
+			}
+			vendor := map[string]string{"asus": "ASUS", "gigabyte": "Gigabyte", "tyan": "TYAN", "supermicro": "Supermicro"}[strings.ToLower(m[1])]
+			if vendor == "" {
+				vendor = "ASRock Rack"
+			}
+			return vendor + " " + part
+		}
+		t = append(t, e)
+	}
 	return t
 }()
 
@@ -135,12 +166,15 @@ var models = func() []modelEntry {
 func findModel(text string) (modelEntry, string, bool) {
 	for _, e := range models {
 		m := e.re.FindStringSubmatch(text)
-		if m == nil {
+		if m == nil || (e.need != nil && !e.need.MatchString(text)) {
 			continue
 		}
 		name := e.model
 		if e.build != nil {
 			name = e.build(m)
+		}
+		if name == "" { // build rejected the capture: keep looking
+			continue
 		}
 		return e, name, true
 	}
@@ -150,15 +184,21 @@ func findModel(text string) (modelEntry, string, bool) {
 // --- chips ---
 
 var (
-	coreRe   = regexp.MustCompile(`(?i)\bi([3579])[- ]?(\d{4,5})(kf|hk|k|f|h|u|t|g\d)?\b`)
-	xeonERe  = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:intel\s+)?(?:xeon\s+)?\be5-?\s?(26\d{2}|16\d{2})\s*(?:l\s*)?v([234])\b`)
-	xeonSRe  = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:intel\s+)?(?:xeon\s+)?(bronze|silver|gold|platinum)\s*(\d{4})([a-z]?)\b`)
-	ryzenRe  = regexp.MustCompile(`(?i)\bryzen\s*([3579])\s*(\d{4})(hs|hx|h|u|x3d|x|g|e)?\b`)
-	intelNRe = regexp.MustCompile(`(?i)\b(?:intel\s+)?(?:processor\s+)?n(100|95|97|200|305)\b`)
+	coreRe  = regexp.MustCompile(`(?i)\bi([3579])[- ]?(\d{4,5})(kf|hk|k|f|h|u|t|g\d)?\b`)
+	xeonERe = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:intel\s+)?(?:xeon\s+)?\be5-?\s?(26\d{2}|16\d{2})\s*(?:l\s*)?v([234])\b`)
+	xeonSRe = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:intel\s+)?(?:xeon\s+)?(bronze|silver|gold|platinum)\s*(\d{4})([a-z]?)\b`)
+	// Retail titles put a trademark sign after "Ryzen" and "Core" and space the
+	// 2025 names ("Ryzen AI 9 HX 470", "Ryzen 7 H 255"): [TM/R] is allowed, then
+	// either the 2025 form (h/hx + 3 digits) or the older 4-digit SKU.
+	ryzenRe  = regexp.MustCompile(`(?i)\bryzen[™®\s]*(ai\s+)?([3579])\s*(?:(hx|h)\s+(\d{3})|(\d{4})(hs|hx|h|u|x3d|x|g|e)?)\b`)
+	ultraRe  = regexp.MustCompile(`(?i)\bcore[™®\s]*u[il]tra\s*([3579])\s*(\d{3}[a-z]{0,2})\b`)
+	epycRe   = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:amd\s+)?\bepyc\s*(\d(?:[a-z]\d{2}|\d{3})[a-z]?)\b`)
+	threadRe = regexp.MustCompile(`(?i)\bthreadripper\s+(pro\s+)?(\d{4}[a-z]{0,2})\b`)
+	intelNRe = regexp.MustCompile(`(?i)\b(?:intel\s+)?(?:processor\s+)?n(100|95|97|150|200|305)\b`)
 	appleRe  = regexp.MustCompile(`(?i)\bm([1-5])(?:\s+(pro|max|ultra))?\b`)
-	dualRe   = regexp.MustCompile(`(?i)\b(dual|2)[- ]?(?:cpu|socket|processor|xeon)\b`)
-	quadRe   = regexp.MustCompile(`(?i)\b(quad|4)[- ]?(?:cpu|socket|processor)\b`)
-	singleRe = regexp.MustCompile(`(?i)\b(single|1)[- ]?(?:cpu|socket|processor)\b`)
+	dualRe   = regexp.MustCompile(`(?i)\b(dual|2)[- ]?(?:(?:intel|amd)\s+)?(?:cpu|socket|processor|xeon|epyc)\b`)
+	quadRe   = regexp.MustCompile(`(?i)\b(quad|4)[- ]?(?:(?:intel|amd)\s+)?(?:cpu|socket|processor|xeon|epyc)\b`)
+	singleRe = regexp.MustCompile(`(?i)\b(single|1)[- ]?(?:(?:intel|amd)\s+)?(?:cpu|socket|processor|xeon|epyc)\b`)
 )
 
 // socketCount reads a stated socket count ("dual cpu", "2x"): 0 when unstated.
@@ -219,9 +259,27 @@ func findChip(cls, text string) (chip, gen string) {
 		// 4214 second, 4314 third).
 		return strconv.Itoa(n) + "x " + tier + " " + m[3] + strings.ToUpper(m[4]), "xeon-scalable-" + m[3][1:2]
 	}
+	if m := ultraRe.FindStringSubmatch(text); m != nil {
+		return "Core Ultra " + m[1] + " " + strings.ToUpper(m[2]), "intel-core-ultra"
+	}
+	if m := epycRe.FindStringSubmatch(text); m != nil {
+		// Like a Xeon, the key needs the socket count. No chip_gen.
+		n := socketCount(m[1], text)
+		if n == 0 {
+			return "", ""
+		}
+		return strconv.Itoa(n) + "x EPYC " + strings.ToUpper(m[2]), ""
+	}
+	if m := threadRe.FindStringSubmatch(text); m != nil {
+		return "Threadripper " + strings.ToUpper(m[1]) + m[2], ""
+	}
 	if m := ryzenRe.FindStringSubmatch(text); m != nil {
 		// No chip_gen: a Ryzen model number does not fix its Zen generation.
-		return "Ryzen " + m[1] + " " + m[2] + strings.ToUpper(m[3]), ""
+		name := "Ryzen " + strings.ToUpper(m[1]) + m[2]
+		if m[3] != "" { // "Ryzen AI 9 HX 470", "Ryzen 7 H 255"
+			return name + " " + strings.ToUpper(m[3]) + " " + m[4], ""
+		}
+		return name + " " + m[5] + strings.ToUpper(m[6]), ""
 	}
 	if m := intelNRe.FindStringSubmatch(text); m != nil {
 		return "N" + m[1], "intel-n"
