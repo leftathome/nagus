@@ -6,6 +6,27 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-20
+
+### Upgrade notes
+
+- **No schema change, no purge.** v0.17.6..0.18.0 touches no store, offer or
+  migration code and no chart template or values.
+- **Compute is dark until configured.** The chart defaults are `sources: []` and
+  `categories: {}` and the code has no implicit compute source, so an unchanged
+  prod config surfaces and ingests no compute listings. Enabling it is a
+  values-only change (see `docs/examples/config.compute.json`).
+- **eBay call budget is now per keyset (client id), not per source.** A deployment
+  with one eBay source (prod today: `ebay`, category hdd) has exactly one budget
+  either way, so its behaviour is unchanged; the budget only differs once a second
+  eBay source shares the same client id. hdd's request is unchanged.
+- **gitops**: bump BOTH the HelmRelease `chart.spec.version` and
+  `values.image.tag` to `0.18.0`. Rollback is a redeploy of 0.17.6; nothing
+  written by 0.18.0 needs undoing (no schema change), and with compute
+  unconfigured no compute rows exist. Once compute is enabled and has ingested,
+  its items and rpilocator offers remain in the store after a rollback; 0.17.6
+  has no compute category to surface or expire them (not tested against 0.17.6).
+
 ### Added
 
 - **compute category, slice 3: eBay connector** (nagus-hw6f). eBay sources may
@@ -59,8 +80,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Source config key `defaultCondition` (compute sources only): the condition of
   a listing that states none. Unset means none; nothing is inferred.
 - `category: "compute"` in `config.json` (`categories.compute.budgetCents`
-  caps price). Compute rows with no reference surface unranked (`unknown-no-reference`). An eBay source with category compute is refused at startup until
-  slice 3.
+  caps price). Compute rows with no reference surface unranked (`unknown-no-reference`). An eBay compute source was refused at startup in this slice;
+  slice 3 (below) lifted that.
 - The serve ingest log line gains `reasons=<reason>:<n>,...` for skips that name
   a reason.
 - Compute attributes are in the `search_items` row details and are served for
