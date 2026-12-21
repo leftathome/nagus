@@ -69,6 +69,7 @@ var (
 	networkRe    = regexp.MustCompile(`(?i)\b(switch|firewall|router|access point|fortigate|unifi|meraki|ubiquiti|netgear|palo alto|sonicwall|pfsense appliance)\b`)
 	storageAppRe = regexp.MustCompile(`(?i)\b(nas|disk shelf|jbod|das|san|storage array|synology|qnap|netapp)\b`)
 
+	nasRe         = regexp.MustCompile(`(?i)\bnas\b`)
 	sffWordsRe    = regexp.MustCompile(`(?i)\b(mini pc|micro pc|mini desktop|nuc|usff|small form factor|sff|tiny|ultra small form factor)\b`)
 	serverWordsRe = regexp.MustCompile(`(?i)\b(server|poweredge|proliant|rackmount|rack mount|[124]u)\b`)
 	supermicroRe  = regexp.MustCompile(`(?i)\bsupermicro\b`)
@@ -124,6 +125,11 @@ func classify(text string) (class string, me modelEntry, model string, reason st
 	}
 	if r := partReason(text); r != "" {
 		return "", me, "", r
+	}
+	// A NAS sold as a "Mini PC" (Beelink ME, GMKtec G9) is a storage appliance
+	// (design section 1); check it before a model row or the mini-PC words claim it.
+	if nasRe.MatchString(text) {
+		return "", me, "", ReasonStorageAppliance
 	}
 	if e, name, ok := findModel(text); ok {
 		return e.class, e, name, ""
