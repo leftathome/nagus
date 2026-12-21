@@ -116,6 +116,30 @@ var models = func() []modelEntry {
 		e.build = func(m []string) string { return "Minisforum " + strings.ToUpper(m[1]) + m[2] }
 		t = append(t, e)
 	}
+	{
+		// The NucBox prefix is dropped: "NucBox M7" and "M7" are the same machine.
+		e := entry(ClassSFF, "", `\bgmktec\s+(?:nucbox\s+)?(evo-?[tx]\d|[gkm]\d{1,2}[a-z]?)(?:\s+(pro|plus|ultra|max))?\b`)
+		e.build = func(m []string) string {
+			name := "GMKtec " + strings.ToUpper(strings.ReplaceAll(m[1], "evo", "EVO-"))
+			name = strings.ReplaceAll(name, "EVO--", "EVO-")
+			if m[2] != "" {
+				name += " " + strings.ToUpper(m[2][:1]) + strings.ToLower(m[2][1:])
+			}
+			return name
+		}
+		t = append(t, e)
+	}
+	{
+		e := entry(ClassSFF, "", `\bacemagic\s+(am\d{1,2}|[fgkmw]\d[a-z]?|retro\s+x\d)(?:\s+(pro|plus|ultra|max))?\b`)
+		e.build = func(m []string) string {
+			name := "ACEMAGIC " + strings.ToUpper(strings.Join(strings.Fields(m[1]), " "))
+			if m[2] != "" {
+				name += " " + strings.ToUpper(m[2][:1]) + strings.ToLower(m[2][1:])
+			}
+			return name
+		}
+		t = append(t, e)
+	}
 	t = append(t, entry(ClassSFF, "NUC", `\b(?:intel\s*)?nuc\s?\d{0,2}\b`))
 	// server: Dell PowerEdge and HPE ProLiant. Bay counts vary by SKU, so they
 	// are read from the listing, never from here. A bare R-number is a Dell
@@ -184,21 +208,24 @@ func findModel(text string) (modelEntry, string, bool) {
 // --- chips ---
 
 var (
-	coreRe  = regexp.MustCompile(`(?i)\bi([3579])[- ]?(\d{4,5})(kf|hk|k|f|h|u|t|g\d)?\b`)
+	coreRe  = regexp.MustCompile(`(?i)\bi([3579])[- ]?(\d{4,5})(kf|hk|hx|k|f|h|u|t|g\d)?\b`)
 	xeonERe = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:intel\s+)?(?:xeon\s+)?\be5-?\s?(26\d{2}|16\d{2})\s*(?:l\s*)?v([234])\b`)
 	xeonSRe = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:intel\s+)?(?:xeon\s+)?(bronze|silver|gold|platinum)\s*(\d{4})([a-z]?)\b`)
 	// Retail titles put a trademark sign after "Ryzen" and "Core" and space the
 	// 2025 names ("Ryzen AI 9 HX 470", "Ryzen 7 H 255"): [TM/R] is allowed, then
 	// either the 2025 form (h/hx + 3 digits) or the older 4-digit SKU.
-	ryzenRe  = regexp.MustCompile(`(?i)\bryzen[™®\s]*(ai\s+)?([3579])\s*(?:(hx|h)\s+(\d{3})|(\d{4})(hs|hx|h|u|x3d|x|g|e)?)\b`)
-	ultraRe  = regexp.MustCompile(`(?i)\bcore[™®\s]*u[il]tra\s*([3579])\s*(\d{3}[a-z]{0,2})\b`)
-	epycRe   = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:amd\s+)?\bepyc\s*(\d(?:[a-z]\d{2}|\d{3})[a-z]?)\b`)
-	threadRe = regexp.MustCompile(`(?i)\bthreadripper\s+(pro\s+)?(\d{4}[a-z]{0,2})\b`)
-	intelNRe = regexp.MustCompile(`(?i)\b(?:intel\s+)?(?:processor\s+)?n(100|95|97|150|200|305)\b`)
-	appleRe  = regexp.MustCompile(`(?i)\bm([1-5])(?:\s+(pro|max|ultra))?\b`)
-	dualRe   = regexp.MustCompile(`(?i)\b(dual|2)[- ]?(?:(?:intel|amd)\s+)?(?:cpu|socket|processor|xeon|epyc)\b`)
-	quadRe   = regexp.MustCompile(`(?i)\b(quad|4)[- ]?(?:(?:intel|amd)\s+)?(?:cpu|socket|processor|xeon|epyc)\b`)
-	singleRe = regexp.MustCompile(`(?i)\b(single|1)[- ]?(?:(?:intel|amd)\s+)?(?:cpu|socket|processor|xeon|epyc)\b`)
+	ryzenRe    = regexp.MustCompile(`(?i)\bryzen[™®\s]*(ai\s*)?([3579])\s*(pro\s+)?(?:(hx|h)\s*(\d{3})|(\d{4})(hs|hx|h|u|x3d|x|g|e)?|(\d{3}))\b`)
+	ryzenMaxRe = regexp.MustCompile(`(?i)\bryzen[™®\s]*ai\s*max\s*\+?\s*(pro\s+)?(\d{3})\b`)
+	ultraRe    = regexp.MustCompile(`(?i)\b(?:core[™®\s]*)?u[il]tra\s*(x?)([3579])\s*(\d{3}[a-z]{0,2})\b`)
+	core1Re    = regexp.MustCompile(`(?i)\bcore[™®\s]*([357])\s+(\d{3})\b`)
+	pentiumRe  = regexp.MustCompile(`(?i)\bpentium[®\s]*gold\s*(\d{4})\b`)
+	epycRe     = regexp.MustCompile(`(?i)(?:(\d)\s*x\s*)?(?:amd\s+)?\bepyc\s*(\d(?:[a-z]\d{2}|\d{3})[a-z]?)\b`)
+	threadRe   = regexp.MustCompile(`(?i)\bthreadripper\s+(pro\s+)?(\d{4}[a-z]{0,2})\b`)
+	intelNRe   = regexp.MustCompile(`(?i)\b(?:intel\s+)?(?:processor\s+)?n(100|95|97|150|200|305|5095)\b`)
+	appleRe    = regexp.MustCompile(`(?i)\bm([1-5])(?:\s+(pro|max|ultra))?\b`)
+	dualRe     = regexp.MustCompile(`(?i)\b(dual|2)[- ]?(?:(?:intel|amd)\s+)?(?:cpu|socket|processor|xeon|epyc)\b`)
+	quadRe     = regexp.MustCompile(`(?i)\b(quad|4)[- ]?(?:(?:intel|amd)\s+)?(?:cpu|socket|processor|xeon|epyc)\b`)
+	singleRe   = regexp.MustCompile(`(?i)\b(single|1)[- ]?(?:(?:intel|amd)\s+)?(?:cpu|socket|processor|xeon|epyc)\b`)
 )
 
 // socketCount reads a stated socket count ("dual cpu", "2x"): 0 when unstated.
@@ -231,7 +258,33 @@ func findChip(cls, text string) (chip, gen string) {
 		}
 		return "", ""
 	}
-	if m := coreRe.FindStringSubmatch(text); m != nil {
+	// Every family is scanned and every match collected: a title offering two
+	// chips ("Ryzen 5 7430U/Ryzen 7 5825U") is ambiguous, and a guess would pool
+	// different machines under one key, so it has no chip.
+	cands := map[string]string{}
+	for _, f := range chipFamilies {
+		for _, m := range f.re.FindAllStringSubmatch(text, -1) {
+			if c, g := f.canon(m, text); c != "" {
+				cands[c] = g
+			}
+		}
+	}
+	if len(cands) != 1 {
+		return "", ""
+	}
+	for c, g := range cands {
+		return c, g
+	}
+	return "", ""
+}
+
+type chipFamily struct {
+	re    *regexp.Regexp
+	canon func(m []string, text string) (chip, gen string)
+}
+
+var chipFamilies = []chipFamily{
+	{coreRe, func(m []string, _ string) (string, string) {
 		sfx := strings.ToUpper(m[3])
 		digits := m[2]
 		// 4-digit SKUs lead with the generation (8500T is 8th), except 11th
@@ -241,15 +294,20 @@ func findChip(cls, text string) (chip, gen string) {
 			g = digits[:2]
 		}
 		return "i" + m[1] + "-" + digits + sfx, "intel-" + g
-	}
-	if m := xeonERe.FindStringSubmatch(text); m != nil {
+	}},
+	{ultraRe, func(m []string, _ string) (string, string) {
+		return "Core Ultra " + strings.ToUpper(m[1]) + m[2] + " " + strings.ToUpper(m[3]), "intel-core-ultra"
+	}},
+	{core1Re, func(m []string, _ string) (string, string) { return "Core " + m[1] + " " + m[2], "" }},
+	{pentiumRe, func(m []string, _ string) (string, string) { return "Pentium Gold " + m[1], "" }},
+	{xeonERe, func(m []string, text string) (string, string) {
 		n := socketCount(m[1], text)
 		if n == 0 {
 			return "", ""
 		}
 		return strconv.Itoa(n) + "x E5-" + m[2] + " v" + m[3], "xeon-e5-v" + m[3]
-	}
-	if m := xeonSRe.FindStringSubmatch(text); m != nil {
+	}},
+	{xeonSRe, func(m []string, text string) (string, string) {
 		n := socketCount(m[1], text)
 		if n == 0 {
 			return "", ""
@@ -258,31 +316,33 @@ func findChip(cls, text string) (chip, gen string) {
 		// The second digit of a Scalable SKU is its generation (4114 first,
 		// 4214 second, 4314 third).
 		return strconv.Itoa(n) + "x " + tier + " " + m[3] + strings.ToUpper(m[4]), "xeon-scalable-" + m[3][1:2]
-	}
-	if m := ultraRe.FindStringSubmatch(text); m != nil {
-		return "Core Ultra " + m[1] + " " + strings.ToUpper(m[2]), "intel-core-ultra"
-	}
-	if m := epycRe.FindStringSubmatch(text); m != nil {
+	}},
+	{epycRe, func(m []string, text string) (string, string) {
 		// Like a Xeon, the key needs the socket count. No chip_gen.
 		n := socketCount(m[1], text)
 		if n == 0 {
 			return "", ""
 		}
 		return strconv.Itoa(n) + "x EPYC " + strings.ToUpper(m[2]), ""
-	}
-	if m := threadRe.FindStringSubmatch(text); m != nil {
-		return "Threadripper " + strings.ToUpper(m[1]) + m[2], ""
-	}
-	if m := ryzenRe.FindStringSubmatch(text); m != nil {
+	}},
+	{threadRe, func(m []string, _ string) (string, string) { return "Threadripper " + strings.ToUpper(m[1]) + m[2], "" }},
+	{ryzenMaxRe, func(m []string, _ string) (string, string) {
+		return "Ryzen AI Max+ " + strings.ToUpper(m[1]) + m[2], ""
+	}},
+	{ryzenRe, func(m []string, _ string) (string, string) {
 		// No chip_gen: a Ryzen model number does not fix its Zen generation.
-		name := "Ryzen " + strings.ToUpper(m[1]) + m[2]
-		if m[3] != "" { // "Ryzen AI 9 HX 470", "Ryzen 7 H 255"
-			return name + " " + strings.ToUpper(m[3]) + " " + m[4], ""
+		name := "Ryzen "
+		if m[1] != "" {
+			name += "AI "
 		}
-		return name + " " + m[5] + strings.ToUpper(m[6]), ""
-	}
-	if m := intelNRe.FindStringSubmatch(text); m != nil {
-		return "N" + m[1], "intel-n"
-	}
-	return "", ""
+		name += m[2] + " " + strings.ToUpper(m[3])
+		switch {
+		case m[4] != "": // "Ryzen AI 9 HX 470", "Ryzen 7 H 255"
+			return name + strings.ToUpper(m[4]) + " " + m[5], ""
+		case m[6] != "":
+			return name + m[6] + strings.ToUpper(m[7]), ""
+		}
+		return name + m[8], ""
+	}},
+	{intelNRe, func(m []string, _ string) (string, string) { return "N" + m[1], "intel-n" }},
 }

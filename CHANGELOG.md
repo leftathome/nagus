@@ -23,6 +23,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   RAM absent from the title does not block it (it still leaves the verdict
   `spec_unknown` where RAM is unknown). Fixture of real titles:
   `internal/extract/compute/testdata/prod_titles_20261221.tsv`.
+- **AceMagic and GMKtec models and chips.** Their 300 prod rows had no model and
+  no model_key; 288 of the 299 in scope are now keyed (the G9 "4-bay NAS Mini PC"
+  is skipped as a storage appliance; a NAS check now runs before model matching).
+  New model families (GMKtec M/K/G/EVO, ACEMAGIC AM/F/G/K/M/W/Retro) and chips (Ryzen
+  PRO and AI, Ryzen AI Max+, Core Ultra incl. X7, Core 3/5, Pentium Gold, Celeron
+  N5095). A title offering two chips ("Ryzen 5 7430U/Ryzen 7 5825U") now has NO
+  chip rather than the first one, so it is unkeyed instead of pooled wrongly.
+  Fixture: `testdata/prod_titles_acemagic_gmktec_20261221.tsv`.
 
 ## [0.18.0] - 2026-12-20
 

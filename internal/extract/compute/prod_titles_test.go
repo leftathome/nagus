@@ -13,12 +13,21 @@ import (
 // TestProdTitles runs the extractor over REAL listing titles captured from
 // prod on 2026-12-21 (the first serverpartdeals-servers and Beelink compute
 // polls; 156 rows, 0 scored because 151 had no model_key). The file holds one
-// title per distinct model_key plus every skipped shape. The titles carry the
+// title per distinct model_key plus every skipped shape (a second file holds
+// the AceMagic and GMKtec stores, added the same day). The titles carry the
 // trademark signs, em dashes and typos the retail stores emit ("UItra"): that
 // is the point, so the file is not ASCII. Columns: class (or skip:<reason>),
 // model, chip, model_key, title. An empty model_key asserts it stays absent.
 func TestProdTitles(t *testing.T) {
-	f, err := os.Open("testdata/prod_titles_20261221.tsv")
+	for _, name := range []string{"prod_titles_20261221.tsv", "prod_titles_acemagic_gmktec_20261221.tsv"} {
+		t.Run(name, func(t *testing.T) { prodTitles(t, "testdata/"+name) })
+	}
+}
+
+// The AceMagic / GMKtec file also holds titles that offer two chips
+// ("Ryzen 5 7430U/Ryzen 7 5825U"): they must stay without a chip and key.
+func prodTitles(t *testing.T, path string) {
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

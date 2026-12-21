@@ -126,16 +126,17 @@ func classify(text string) (class string, me modelEntry, model string, reason st
 	if r := partReason(text); r != "" {
 		return "", me, "", r
 	}
+	// A NAS sold as a "Mini PC" (Beelink ME, GMKtec G9) is a storage appliance
+	// (design section 1); check it before a model row or the mini-PC words claim it.
+	if nasRe.MatchString(text) {
+		return "", me, "", ReasonStorageAppliance
+	}
 	if e, name, ok := findModel(text); ok {
 		return e.class, e, name, ""
 	}
 	switch {
 	case sbcWordsRe.MatchString(text):
 		return ClassSBC, me, "", ""
-	// A NAS sold as a "Mini PC" (Beelink ME) is a storage appliance (design
-	// section 1), so it is checked before the mini-PC words claim it.
-	case nasRe.MatchString(text):
-		return "", me, "", ReasonStorageAppliance
 	case sffWordsRe.MatchString(text):
 		return ClassSFF, me, "", ""
 	case serverWordsRe.MatchString(text):
