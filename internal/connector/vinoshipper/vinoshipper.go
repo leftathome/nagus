@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	neturl "net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -218,7 +219,7 @@ func (c *Connector) raw(w wine, f feed, producerStates map[string]bool, now time
 	}
 	url := c.cfg.BaseURL + "/shop/"
 	if w.URLSlug != "" {
-		url += w.URLSlug
+		url += neturl.PathEscape(w.URLSlug)
 	}
 	return listing.Raw{
 		SourceID:   c.SourceID(),

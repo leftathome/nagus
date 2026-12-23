@@ -67,6 +67,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -640,7 +641,8 @@ func (c *Connector) productURL(handle string) string {
 	if handle == "" || c.cfg.BaseURL == "" {
 		return c.cfg.BaseURL
 	}
-	return c.cfg.BaseURL + "/products/" + handle
+	// One path segment: percent-encodes non-ASCII (TM/R signs) and "/" (nagus-0z07).
+	return c.cfg.BaseURL + "/products/" + url.PathEscape(handle)
 }
 
 // --- wire types ---------------------------------------------------------------

@@ -8,6 +8,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Shopify and Vinoshipper links survive non-ASCII handles (nagus-0z07).** Prod
+  shopify:gmktec dropped 64 listing links (`bad_bytes=64`) because handles such as
+  `amd-ryzen™-ai-max-395-evo-x2-ai-mini-pc` put raw non-ASCII bytes in the URL and
+  the URL policy rightly rejects those. The handle (Vinoshipper: `urlSlug`) is now
+  built as one percent-encoded path segment (`url.PathEscape`), so the link is valid
+  ASCII and a handle holding `/` or `..` cannot leave `/products/`. The URL policy is
+  unchanged. Commerce7 already escaped its slug; Orderport and Dynamics 365 take
+  the link from the page and are unaffected.
 - **Compute extractor now keys real prod listings (nagus-czy9).** Prod's first
   compute polls (2026-12-21) had 156 rows and 0 scored: 151 had no `model_key`.
   Over those 156 captured titles keyed rows go from 5 (all sff, 0 of 40 servers) to

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testdata/kiona_wine_list.json is Kiona Vineyards' real feed (account 1106,
@@ -128,5 +129,20 @@ func TestFetchOverHTTPAndShapeChange(t *testing.T) {
 	c := NewConnector(Config{Name: "kiona", Account: 1106, BaseURL: bad.URL})
 	if _, err := c.Fetch(context.Background()); err == nil || c.FetchComplete() {
 		t.Fatal("a feed without a wines array must be a loud error, not an empty catalogue")
+	}
+}
+
+func TestURLSlugIsPathEscaped(t *testing.T) {
+	c := NewConnector(Config{Name: "x", BaseURL: "https://vinoshipper.com"})
+	for slug, want := range map[string]string{
+		"rose-2023":  "https://vinoshipper.com/shop/rose-2023",
+		"ros\u00e9":  "https://vinoshipper.com/shop/ros%C3%A9",
+		"a/../admin": "https://vinoshipper.com/shop/a%2F..%2Fadmin",
+		"":           "https://vinoshipper.com/shop/",
+	} {
+		got := c.raw(wine{URLSlug: slug}, feed{}, nil, time.Unix(0, 0)).SourceURL
+		if got != want {
+			t.Errorf("slug %q -> %q, want %q", slug, got, want)
+		}
 	}
 }
