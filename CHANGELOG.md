@@ -6,6 +6,31 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-23
+
+### Upgrade notes
+
+- **No schema change, no purge.** v0.18.0..0.18.1 touches no store, offer or
+  migration code and no chart template or values (diff: two connectors' URL
+  building, the compute extractor and its tests).
+- **Compute rows gain `model_key` on their next ingest.** Prod's compute rows
+  (156 at the first polls) mostly had none; the extractor now keys most of them.
+  A verdict needs 5 comparables per key, so expect most rows to stay
+  `unknown-no-reference` at first; a few may get verdicts as comparables
+  accumulate. Nothing is scored differently once keyed: the valuation is
+  unchanged.
+- **GMKtec (and any non-ASCII-handle Shopify or Vinoshipper) rows regain their
+  links on the next poll.** The `dropped ... link(s)` (`bad_bytes=64`) warning
+  for shopify:gmktec should disappear.
+- **Identity is unchanged: no duplicate items or offers.** Items and offers are
+  keyed by `SourceID` + `SourceKey` (Shopify: `productID:variantID`; Vinoshipper:
+  wine id), never by URL or `model_key`, and offer ids are deterministic from
+  those two. A changed URL or a newly derived `model_key` updates the existing
+  row in place on re-ingest.
+- **gitops**: bump BOTH the HelmRelease `chart.spec.version` and
+  `values.image.tag` to `0.18.1`. Rollback is a redeploy of 0.18.0; nothing
+  written by 0.18.1 needs undoing (no schema change).
+
 ### Fixed
 
 - **Shopify and Vinoshipper links survive non-ASCII handles (nagus-0z07).** Prod
