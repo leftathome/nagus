@@ -43,9 +43,9 @@ does **not** cover non-boilerplate clauses.
 
 | Host | Sells | Verdict | Deciding clause and URL |
 |---|---|---|---|
-| serverpartdeals.com | **RAM**: `enterprise-ram` 30, `ddr4-ram` 26, `8gb-ram`..`512gb-ram` (3-11 each). **SSD**: `solid-state-drives` 179, `sata-ssd` 91, `sas-ssds` 29, `u-2-nvme-enterprise-data-center-ssds` 40, `new-ssd-pcie` 27, `seller-refurbished-ssd` 135, `m-2` 2. **CPU**: `server-cpus` 2 only. Products-JSON shape for these collections not sampled (see "Honest limits") | **UNVERIFIED: owner call** | Boilerplate (i) "spider, crawl, or scrape", (l) "automated use", (m) "harvest ... data" are covered by the ruling. But s.13 is NOT boilerplate: "You may not reproduce, distribute, modify, create derivative works from, publicly display, republish, download, store, or transmit any content from the Service without our prior written consent, except for temporary caching or as necessary for personal, non-commercial browsing ... Unauthorized use of any content, including reproduction of product listings, pricing data, or images for competitive purposes, is strictly prohibited and may result in legal action." It bars storage of any mechanism, not automated access specifically, so the ruling's carve-out does not clearly apply. nagus already stores this host for `hdd` today. https://serverpartdeals.com/policies/terms-of-service (read 2026-12-24). robots.txt: the Disallow lines seen are `/collections/vendors?...` query patterns only (first lines read; not the whole file) |
+| serverpartdeals.com | **RAM**: `enterprise-ram` 30, `ddr4-ram` 26, `8gb-ram`..`512gb-ram` (3-11 each). **SSD**: `solid-state-drives` 179, `sata-ssd` 91, `sas-ssds` 29, `u-2-nvme-enterprise-data-center-ssds` 40, `new-ssd-pcie` 27, `seller-refurbished-ssd` 135, `m-2` 2. **CPU**: `server-cpus` 2 only. Products-JSON shape for these collections not sampled (see "Honest limits") | **TRANSIENT-ONLY (owner ruling 2026-12-24): never a reference source** | Boilerplate (i) "spider, crawl, or scrape", (l) "automated use", (m) "harvest ... data" are covered by the ruling. But s.13 is NOT boilerplate: "You may not reproduce, distribute, modify, create derivative works from, publicly display, republish, download, store, or transmit any content from the Service without our prior written consent, except for temporary caching or as necessary for personal, non-commercial browsing ... Unauthorized use of any content, including reproduction of product listings, pricing data, or images for competitive purposes, is strictly prohibited and may result in legal action." It bars storage of any mechanism, not automated access specifically, so the ruling's carve-out does not clearly apply. Owner ruling 2026-12-24: offers may be surfaced but expire with the offer; no price history; deleted on withdrawal (nagus-03bk). https://serverpartdeals.com/policies/terms-of-service (read 2026-12-24). robots.txt: the Disallow lines seen are `/collections/vendors?...` query patterns only (first lines read; not the whole file) |
 | cloudninjas.com | **SSD**: `all-ssds` 219, `2-5-nvme-u-2/u-3-solid-state-drives`, per-chassis "solid-state-drive-upgrades" collections. **RAM**: per-chassis "server-ram-memory-upgrades" collections (e.g. 19 products). CPU not confirmed. Also servers, NICs, Mac Pro parts | **CLEAR** (terms) | Terms page is a sales agreement (payment, scheduled-order pricing, warranty transfer); no clause on use of site content, robots or automated access. https://cloudninjas.com/policies/terms-of-service (read 2026-12-24). robots.txt Disallows only sort/`+` collection URLs. `www.` `/products.json?limit=1` answered 200 JSON; the next two requests (a 250-item feed, a collection feed) answered **429 Retry-After 60**, so probing stopped and shape is unsampled. Data-quality caveat: a configurator reseller, prices unmeasured |
-| nemixram.com | RAM: DDR4/DDR5, UDIMM/SODIMM/RDIMM titles (3 products seen, `/products.json?limit=3` 200 JSON) | **UNVERIFIED** | `/collections.json` answered **429**; stopped. Terms not read. Seen titles are "OEM Compatible 370-BBZF" style (e.g. 32GB DDR5 ECC UDIMM at $1,059.99), i.e. OEM-part-number resale at a premium, not street price: if cleared, it needs a compatibility-listing exclusion (open question 5) |
+| nemixram.com | RAM: DDR4/DDR5, UDIMM/SODIMM/RDIMM titles (3 products seen, `/products.json?limit=3` 200 JSON) | **UNVERIFIED** | `/collections.json` answered **429**; stopped. Terms not read. Seen titles are "OEM Compatible 370-BBZF" style (e.g. 32GB DDR5 ECC UDIMM at $1,059.99), i.e. OEM-part-number resale at a premium, not street price: if cleared, it needs a compatibility-listing exclusion (recommendation 5) |
 | memory.net, memoryexpress.com, cpu-world.com, xbyte.com | RAM / CPUs | UNVERIFIED (treated DROP) | 403 on `/products.json`; bot-challenged, no polite path. Not retried |
 | ramcity.com.au | RAM | DROP (out of scope) | 429; non-US, not USD |
 | techbuyer.com, disctech.com, orionmemory.com, bargainhardware.com, centralcomputers.com | RAM / drives / servers | no feed | `/products.json` returned HTML or a redirect (not Shopify). Not worth custom code with terms unread |
@@ -65,7 +65,7 @@ read or stored. eBay is not a source.
    server memory, SAS/SATA/U.2 enterprise SSDs, two server CPUs. Consumer
    SO-DIMM and M.2 NVMe have **no CLEAR source** (nemixram is UNVERIFIED and
    priced as OEM-compatible resale). The headline K12 fix therefore cannot
-   ship on discovered sources alone. See open question 2.
+   ship on discovered sources alone. See owner decision 2.
 2. **CPU has almost no coverage** (2 products). The CPU reference is designed
    (section 3) but its slice is gated on a source (slice 5).
 3. serverpartdeals and Cloud Ninjas product feeds were not sampled in this
@@ -87,9 +87,8 @@ harmless, and a later slice can add part deals without migration. No watch is
 configured on `parts` in v1. The category config marks it
 `referenceOnly: true`, which the surface honours by excluding `parts` from
 default `search_items` results unless `category=parts` is asked for (so the
-compute and hdd result sets are not diluted). The same host may feed two
-categories as two source entries with different `name`s (existing SOP:
-serverpartdeals hdd vs servers vs parts).
+compute and hdd result sets are not diluted). A host may feed two categories as
+two source entries with different `name`s (existing SOP).
 
 ### Parts extract schema
 
@@ -122,7 +121,7 @@ the same shape as compute: `hdd` (belongs to the hdd category), `gpu`,
 SSD), `lot` (several units), `server_system` (a whole server with parts
 installed: belongs to compute), `unclassified`. A listing that says "compatible
 with <OEM part number>" is tagged `oem_compat` and excluded from the reference
-(open question 5).
+(recommendation 5).
 
 **Part key** (the grouping key for the reference):
 
@@ -137,6 +136,20 @@ share evidence while a $/GB at 4 GB (high) does not price 64 GB. Speed
 (`speed_mts`) and endurance are extracted but **not in the key** in v1: the
 samples are too thin to split further; they stay on the row for a later
 dispersion test.
+
+### 3a. What the owner rulings mean for v1 coverage
+
+serverpartdeals is transient-only (decision 1): it is **never** a reference
+source for hdd, compute or parts, and keeps no price history. The only CLEAR
+parts source is therefore Cloud Ninjas, one source. With `minPartSources` = 2
+**no parts reference is reachable in v1**: every `nagus_parts_reference` key
+reports `below_min_sources` and every adjusted compute listing is
+`parts_reference_missing`. This is the intended, measured gap (decision 2), not
+a bug; the default stays 2 so a one-store price is never presented as a market
+reference. Coverage grows only when a second CLEAR source is found (item 6).
+Consequence outside this design: serverpartdeals leaves the `hdd` store median
+and the compute server comparables; nagus-03bk owns that change, and slice 1's
+>= 2 sources rule must be tested without it.
 
 ### The reference per part key
 
@@ -153,8 +166,7 @@ Computed at read time from stored items, never persisted, exactly the
   buckets: a missing bucket is a missing reference.
 - Reference = median over **per-source medians** (each source counted once, so
   one store with a large ladder cannot dominate), over >= `minPartSamples`
-  (default 5) deduped listings from >= `minPartSources` (default 2, see open
-  question 2) distinct sources.
+  (default 5) deduped listings from >= `minPartSources` (default 2; see section 3a) distinct sources.
 - **Below the minimum: no reference.** A host that needs it becomes
   `parts_reference_missing` (section 4). No class-level fallback and no eBay
   fallback, as in the compute design.
@@ -245,8 +257,8 @@ needs 2 and 3; 5 is gated on a source. t3 files the beads.
    rows shows the verdict no longer depends on variant count.
 2. **Parts extractor and category `parts` (unscored).**
    `internal/extract/parts`, `internal/category/parts.go`, config wiring,
-   `referenceOnly`, the OEM-compat flag, a recorded fixture of the sampled
-   serverpartdeals/Cloud Ninjas feeds. *Tests:* table tests on captured real
+   `referenceOnly`, the OEM-compat flag, a recorded fixture of the Cloud Ninjas feed
+   (serverpartdeals is never a parts source). *Tests:* table tests on captured real
    titles for each kind, each out-of-scope reason, kit vs module capacity,
    unknown-vs-none; an end-to-end test from a run config with a fixture source
    through ingest to `search_items` asserting stored attributes, the per-reason
@@ -278,34 +290,32 @@ needs 2 and 3; 5 is gated on a source. t3 files the beads.
 Each slice's docs: CHANGELOG, `.agent/system/architecture.md` (reference
 section), `docs/DEPLOY.md` (config) in the same MR.
 
-## 6. Open questions (owner; recommendation first)
+## 6. Owner decisions (2026-12-24) and recommendations
 
-1. **serverpartdeals s.13 (storage and reproduction of "pricing data"; not
-   boilerplate).** It underpins `hdd` today and would underpin `parts`.
-   *Recommendation:* the 2026-12-15 ruling reads as covering boilerplate only;
-   record an explicit owner ruling either extending it (nagus is not a
-   competitor and does not republish prices) or dropping the host; until then
-   treat parts from this host as `UNVERIFIED` and do not wire it in slice 2.
-   Without it, only Cloud Ninjas is CLEAR, and the 2-source rule cannot be met.
-2. **No source for consumer SO-DIMM and M.2 NVMe.** *Recommendation:* accept
-   the gap, ship slices 1-3, and let `nagus_parts_reference` and
-   `parts_reference_missing` measure it; keep `minPartSources` default 2. If the
-   owner prefers faster results: either rule that a parts reference may rest on
-   one source (it then means "what one store charges"), or approve a small
-   owner-maintained dated table of reference prices read by hand. I recommend
-   against the table: it is a guess in a config file and the failure would
-   look like success.
-3. **New category vs reference-only.** *Recommendation:* category `parts` with
-   `referenceOnly` (section 3).
-4. **Credit in a model not in the table.** *Recommendation:* `exact_config`
-   (stricter, honest) over the old fixed credit; accept that most unknown
-   models stay unscored.
-5. **OEM-compatible resale listings** ("compatible with Dell 370-BBZF"):
-   *Recommendation:* flag `oem_compat` and exclude from the reference; they are
-   a premium channel, not the part price.
-6. **Probe more hosts** (Shopify RAM/SSD stores, e.g. nemixram once Retry-After
-   passes) before slice 2? *Recommendation:* yes, one polite pass by a human or
-   a later session; this round stopped on 429 at three hosts.
+Owner decisions:
+
+1. **serverpartdeals is TRANSIENT-ONLY under its terms s.13.** Offers may be
+   surfaced but expire with the offer: never a reference source (hdd, compute
+   or parts), no price history, deleted on withdrawal (bead nagus-03bk).
+   Parts v1 sources = Cloud Ninjas only; see section 3a for what that means for
+   `minPartSources` = 2 (no parts reference reachable until a second source).
+2. **No source for consumer SO-DIMM and M.2 NVMe: accept the gap and measure.**
+   Ship slices 1-3; `nagus_parts_reference` and `parts_reference_missing` are
+   the measurement. A one-source reference and a hand-kept table were not
+   adopted.
+3. **Parts is a searchable category `parts`** with `referenceOnly` default
+   exclusion from `search_items` (section 3).
+
+Recommendations kept open (not yet ruled):
+
+4. **Credit in a model not in the table:** `exact_config` (stricter, honest)
+   over the old fixed credit; most unknown models stay unscored.
+5. **OEM-compatible resale listings** ("compatible with Dell 370-BBZF"): flag
+   `oem_compat` and exclude from the reference; a premium channel, not the part
+   price.
+6. **Probe more hosts** (Shopify RAM/SSD stores, e.g. nemixram once
+   Retry-After passes) before slice 2: yes, one polite pass by a human or a
+   later session; this round stopped on 429 at three hosts.
 
 ## 7. Verification habits applied
 
