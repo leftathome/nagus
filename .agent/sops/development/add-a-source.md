@@ -22,6 +22,15 @@ storefront feature, not scraping. The ruling does not extend to HTML scraping, o
 to sites whose own (non-boilerplate) terms single out automated access
 (Craigslist, Newegg, Apple, Back Market stay prohibited).
 
+**Storage clauses (owner ruling 2026-12-24, nagus-03bk):** a Terms clause about
+storage or caching that is NOT platform boilerplate means the source is
+TRANSIENT ONLY: its offers may be surfaced while live, never feed a price
+reference, keep no price history, and are deleted when withdrawn or expired.
+serverpartdeals (ToS s.13, "temporary caching") is one. Add such a store to
+`Transient` in `internal/sourceterms` (code, not config) BEFORE configuring it;
+for serverpartdeals the source name must start `serverpartdeals` or startup
+fails.
+
 ## 1. Is it Shopify? Then it is config, not code
 
 Any storefront serving `/products.json` is a config entry, no Go required:

@@ -85,6 +85,10 @@ an `expires_basis` that says whether the end time is the seller's
 estimate (`not_seen_3_polls`). Design:
 [`docs/design/2026-10-03-new-deals-offer-timing.md`](docs/design/2026-10-03-new-deals-offer-timing.md);
 the Caspar skill snippet: [`docs/new-deals-skill.md`](docs/new-deals-skill.md).
+Rows of a transient source (serverpartdeals, whose terms allow only temporary
+caching) carry no `first_seen_at`, price-change or lowest-price fields, never
+feed a price reference, and never appear in `new_deals`.
+
 Price history (the `offer_price_history` table, its retention and the
 `price_history` tool):
 [`docs/design/2026-10-03-offer-price-history.md`](docs/design/2026-10-03-offer-price-history.md).

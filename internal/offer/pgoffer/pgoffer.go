@@ -36,6 +36,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/leftathome/nagus/internal/offer"
+	"github.com/leftathome/nagus/internal/sourceterms"
 )
 
 // Store is a PostgreSQL-backed offer.Store. pgxpool.Pool is safe for concurrent
@@ -338,6 +339,20 @@ RETURNING price_changed_at_ns, (xmax = 0)`,
 	// read, yet this updated one: a concurrent first insert won the race.
 	if !prior.Exists && !inserted {
 		return true, nil
+	}
+	if sourceterms.Transient(o.SourceID, o.SourceURL) {
+		// No price history for a transient source (nagus-03bk): nothing over
+		// time is kept, and what was stored before is dropped.
+		if _, err := tx.Exec(ctx, `UPDATE offers SET first_seen_ns = 0, min_price_cents = 0, price_changed_at_ns = 0, previous_price_cents = 0 WHERE id = $1`, o.ID); err != nil {
+			return false, fmt.Errorf("pgoffer: transient: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM offer_price_history WHERE offer_id = $1`, o.ID); err != nil {
+			return false, fmt.Errorf("pgoffer: transient history: %w", err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return false, fmt.Errorf("pgoffer: commit: %w", err)
+		}
+		return false, nil
 	}
 	anchor, row := offer.HistoryRows(prior, o.PriceCents, o.Currency, o.LastSeen, timeOrZero(changedNS))
 	if anchor != nil {
@@ -695,7 +710,7 @@ FROM offers WHERE id = ANY($1)`, ids)
 			sm.Resolution.State = offer.ResolutionUnattempted
 		}
 		sm.Resolution.At = timeOrZero(resolvedNS)
-		out[sm.ID] = sm
+		out[sm.ID] = sm.Scrubbed()
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("pgoffer: summaries rows: %w", err)

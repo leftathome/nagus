@@ -69,7 +69,9 @@ const offerFieldsDescription = "Each row carries its listing's offer fields: fir
 	"offer_note). A row whose price was machine-read from a retailer's promotional email image carries offer_origin " +
 	"\"email_image\", submitted_by \"retailer:<name>\" and offer_origin_note: treat it as lower trust and confirm the price " +
 	"at the link. Times are RFC 3339 UTC. These fields are ABSENT (not zero) when the offer layer is off or " +
-	"a row has no offer (the release category never has one)."
+	"a row has no offer (the release category never has one). A store whose terms allow only temporary caching " +
+	"(serverpartdeals) has no first_seen_at, price_changed_at, previous_price_cents, lowest_price_cents or at_lowest_price, " +
+	"no price history, and never appears in new_deals."
 
 // searchItemsArgs is search_items' argument object. Every field is optional.
 type searchItemsArgs struct {

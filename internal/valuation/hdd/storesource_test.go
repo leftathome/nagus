@@ -233,7 +233,7 @@ func TestStoreSourceEbayOnlyBucketNoVerdict(t *testing.T) {
 	if got, ok, _ := s.PricePerTB(context.Background(), 10, "used"); ok {
 		t.Fatalf("got reference %d from eBay-padded bucket, want none", got)
 	}
-	if st := s.Stats(); st.Misses != 1 || st.EbayMisses != 1 {
+	if st := s.Stats(); st.Misses != 1 || st.ExcludedMisses != 1 {
 		t.Fatalf("stats = %+v, want 1 miss, 1 ebay-caused", st)
 	}
 }
@@ -253,5 +253,33 @@ func TestEbayListingScoredAgainstNonEbayReference(t *testing.T) {
 	}
 	if res.Verdict == VerdictUnknownNoReference {
 		t.Fatalf("eBay listing got no verdict against a 3-sample non-eBay reference")
+	}
+}
+
+// serverpartdeals is transient-only (nagus-03bk): neither its id nor its host
+// may feed the reference, and the exclusion is counted.
+func TestStoreSourceExcludesTransientSources(t *testing.T) {
+	byID := hddItem("s1", "10", "refurb", 1000)
+	byID.SourceID = "shopify:serverpartdeals"
+	byHost := hddItem("s2", "10", "refurb", 1000)
+	byHost.SourceID, byHost.SourceURL = "shopify:renamed", "https://serverpartdeals.com/products/x"
+	f := &fakeSearcher{items: []item.Item{
+		hddItem("a", "10", "refurb", 20000), hddItem("b", "10", "refurb", 20000), hddItem("c", "10", "refurb", 20000),
+		byID, byHost,
+	}}
+	s := newStoreSource(f, 3)
+	got, ok, err := s.PricePerTB(context.Background(), 10, "refurb")
+	if err != nil || !ok || got != 2000 {
+		t.Fatalf("PricePerTB = (%d,%v,%v), want 2000 without the transient offers", got, ok, err)
+	}
+	if st := s.Stats(); st.TransientExcluded != 2 {
+		t.Fatalf("TransientExcluded = %d, want 2", st.TransientExcluded)
+	}
+}
+
+func TestShopifySourceRefusesTransientStore(t *testing.T) {
+	s := &ShopifySource{ProductsURL: "https://www.serverpartdeals.com/products.json"}
+	if _, ok, err := s.PricePerTB(context.Background(), 10, "refurb"); ok || err == nil {
+		t.Fatalf("PricePerTB = %v, %v; want a refusal", ok, err)
 	}
 }

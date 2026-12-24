@@ -26,6 +26,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/leftathome/nagus/internal/offer"
+	"github.com/leftathome/nagus/internal/sourceterms"
 )
 
 // Store is a SQLite-backed offer.Store.
@@ -341,6 +342,17 @@ ON CONFLICT(id) DO UPDATE SET
 	)
 	if err != nil {
 		return fmt.Errorf("sqliteoffer: upsert: %w", err)
+	}
+	if sourceterms.Transient(o.SourceID, o.SourceURL) {
+		// No price history for a transient source (nagus-03bk): nothing over
+		// time is kept, and what was stored before is dropped.
+		if _, err := tx.ExecContext(ctx, `UPDATE offers SET first_seen_ns = 0, min_price_cents = 0, price_changed_at_ns = 0, previous_price_cents = 0 WHERE id = ?`, o.ID); err != nil {
+			return fmt.Errorf("sqliteoffer: transient: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM offer_price_history WHERE offer_id = ?`, o.ID); err != nil {
+			return fmt.Errorf("sqliteoffer: transient history: %w", err)
+		}
+		return tx.Commit()
 	}
 	anchor, row := offer.HistoryRows(prior, incomingPrice, o.Currency, observedAt, o.PriceChangedAt)
 	if anchor != nil {
@@ -673,7 +685,7 @@ FROM offers WHERE id IN (?`+strings.Repeat(",?", len(chunk)-1)+`)`, args...)
 				sm.Resolution.State = offer.ResolutionUnattempted
 			}
 			sm.Resolution.At = timeOrZero(resolvedNS)
-			out[sm.ID] = sm
+			out[sm.ID] = sm.Scrubbed()
 		}
 		err = rows.Err()
 		_ = rows.Close()

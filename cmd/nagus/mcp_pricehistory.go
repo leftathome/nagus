@@ -26,6 +26,7 @@ import (
 	"github.com/leftathome/go-service-kit/mcp"
 
 	"github.com/leftathome/nagus/internal/offer"
+	"github.com/leftathome/nagus/internal/sourceterms"
 )
 
 const (
@@ -463,6 +464,9 @@ func (s *server) recentPrices(ctx context.Context, sm offer.Summary) []recentPri
 // (and for an anchor Put wrote with an old stamp) the read path must not
 // serve them.
 func (s *server) servableHistory(sourceID string, pts []offer.PricePoint, now time.Time) []offer.PricePoint {
+	if sourceterms.Transient(sourceID, "") {
+		return nil // no price history is served for a transient source
+	}
 	maxAge := s.sourcePolicies[sourceID].historyMaxAge
 	if maxAge <= 0 {
 		return pts
