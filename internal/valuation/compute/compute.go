@@ -5,12 +5,14 @@
 // the OTHER stored, comparable, NON-EBAY listings with that key. An eBay
 // listing is scored against it but never feeds it (eBay API License s.9.5,
 // owner decision 2026-12-18, nagus-onw). The exclusion is structural: Build
-// drops eBay items by hdd.IsEbay, and there is no option that turns it off.
+// drops eBay and transient-source items (sourceterms.ReferenceExclusion), and
+// there is no option that turns it off.
 package compute
 
 import (
 	"context"
 	"fmt"
+	"log"
 	"sort"
 	"strconv"
 	"sync"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/leftathome/nagus/internal/item"
 	"github.com/leftathome/nagus/internal/score"
+	"github.com/leftathome/nagus/internal/sourceterms"
 	"github.com/leftathome/nagus/internal/store"
 	"github.com/leftathome/nagus/internal/valuation/hdd"
 )
@@ -156,6 +159,8 @@ func (r Result) Signal() score.DealSignal {
 type Index struct {
 	cfg   Config
 	byKey map[string][]comparable
+	// excluded counts the items the source terms kept out, by reason.
+	excluded map[string]int
 }
 
 type comparable struct {
@@ -163,12 +168,14 @@ type comparable struct {
 	equiv float64 // cents, used-condition price of the bare key
 }
 
-// Build indexes items. An eBay item is never indexed, whatever else it is.
+// Build indexes items. An eBay or transient-source item is never indexed,
+// whatever else it is.
 func Build(cfg Config, items []item.Item) *Index {
 	cfg = cfg.WithDefaults()
-	ix := &Index{cfg: cfg, byKey: map[string][]comparable{}}
+	ix := &Index{cfg: cfg, byKey: map[string][]comparable{}, excluded: map[string]int{}}
 	for _, it := range items {
-		if hdd.IsEbay(it.SourceID) {
+		if why := sourceterms.ReferenceExclusion(it.SourceID, it.SourceURL); why != "" {
+			ix.excluded[why]++
 			continue
 		}
 		if outcome, equiv := ix.equiv(it); outcome == "" {
@@ -331,5 +338,11 @@ func (s *Source) Index(ctx context.Context) (*Index, error) {
 		return nil, err
 	}
 	s.ix, s.cachedAt = Build(s.Config, items), now
+	n := 0
+	for _, c := range s.ix.byKey {
+		n += len(c)
+	}
+	log.Printf("compute reference: %d items, sample=%d across %d model keys; excluded from reference: ebay=%d transient=%d",
+		len(items), n, len(s.ix.byKey), s.ix.excluded[sourceterms.ExcludedEbay], s.ix.excluded[sourceterms.ExcludedTransient])
 	return s.ix, nil
 }

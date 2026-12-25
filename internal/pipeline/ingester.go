@@ -14,6 +14,7 @@ import (
 	"github.com/leftathome/nagus/internal/listing"
 	"github.com/leftathome/nagus/internal/offer"
 	"github.com/leftathome/nagus/internal/sanitize"
+	"github.com/leftathome/nagus/internal/sourceterms"
 	"github.com/leftathome/nagus/internal/store"
 )
 
@@ -233,6 +234,7 @@ func (i *Ingester) SourceID() string { return i.Connector.SourceID() }
 // abort the batch; only a connector Fetch error aborts (a purge source still
 // purges by age then).
 func (i *Ingester) Ingest(ctx context.Context) (IngestResult, error) {
+	i.logTransientHistory(ctx)
 	raws, err := i.Connector.Fetch(ctx)
 	if err != nil {
 		// An outage does not extend a purge source's window: what it may no
@@ -393,6 +395,42 @@ func (i *Ingester) Ingest(ctx context.Context) (IngestResult, error) {
 		i.AfterIngest(ctx, res)
 	}
 	return res, nil
+}
+
+// logTransientHistory says how much stored price history a transient source
+// (sourceterms) still has, before this pass drops it: Put clears each offer it
+// sees again and retention deletes the rest (nagus-03bk). Nothing is logged
+// once it is gone, so the line marks the one-time cleanup after deploy.
+func (i *Ingester) logTransientHistory(ctx context.Context) {
+	if i.Offers == nil || !sourceterms.Transient(i.Connector.SourceID(), "") {
+		return
+	}
+	src := i.Connector.SourceID()
+	stored, err := i.Offers.Query(ctx, offer.Query{SourceID: src, IncludeExpired: true})
+	if err != nil {
+		i.logf("ingest: %s transient cleanup: count failed: %v", src, err)
+		return
+	}
+	ids := make([]string, 0, len(stored))
+	rows := 0
+	for _, o := range stored {
+		ids = append(ids, o.ID)
+		if !o.FirstSeen.IsZero() || o.MinPriceSeen > 0 {
+			rows++
+		}
+	}
+	hist, err := i.Offers.PriceHistory(ctx, ids, time.Time{}, 0)
+	if err != nil {
+		i.logf("ingest: %s transient cleanup: count failed: %v", src, err)
+		return
+	}
+	points := 0
+	for _, h := range hist {
+		points += len(h)
+	}
+	if rows > 0 || points > 0 {
+		i.logf("ingest: %s is transient-only: %d stored offers, %d with price-history fields and %d price points to drop", src, len(stored), rows, points)
+	}
 }
 
 // keepOffers runs offer housekeeping: expire what the source stopped showing,

@@ -21,27 +21,21 @@ import (
 	valhdd "github.com/leftathome/nagus/internal/valuation/hdd"
 )
 
-// DefaultReferenceProductsURL is the live category-reference $/TB feed used when
-// no offline reference is supplied (ServerPartDeals' Shopify products.json, the
-// recertified-refurb specialist chosen as the v1 primary source).
-const DefaultReferenceProductsURL = "https://www.serverpartdeals.com/products.json?limit=250"
-
 // DefaultMinCapacityTB is the hard-filter capacity floor: sub-consumer drives
 // are not the deal-watch target, and dropping them cheaply bounds enrichment.
 const DefaultMinCapacityTB = 6.0
 
 // HDDDeps are the injectable dependencies of the HDD bundle. Zero-valued fields
-// take sensible defaults (live reference source, DefaultMinCapacityTB).
+// take sensible defaults (stored-offer reference, DefaultMinCapacityTB).
 type HDDDeps struct {
 	Store store.Store
 	// Sanitizer is the trust boundary listings cross before extraction; nil
 	// is the in-process Passthrough (see sanitizerOr).
 	Sanitizer listing.Sanitizer
-	// Reference resolves category-reference $/TB. When nil, a live
-	// hdd.ShopifySource against DefaultReferenceProductsURL is used. The
-	// vertical-slice proof injects StaticReference so it runs without network.
+	// Reference resolves category-reference $/TB. When nil, hdd.StoreSource
+	// derives it from stored offers. The vertical-slice proof injects StaticReference so it runs without network.
 	Reference valhdd.ReferenceSource
-	// HTTPClient is used only by the default live reference source.
+	// HTTPClient is unused by the default reference.
 	HTTPClient *http.Client
 	// MinCapacityTB overrides DefaultMinCapacityTB when > 0.
 	MinCapacityTB float64

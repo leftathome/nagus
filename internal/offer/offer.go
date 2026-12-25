@@ -51,6 +51,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/leftathome/nagus/internal/sourceterms"
 )
 
 // Status is where an offer sits in its lifecycle.
@@ -307,7 +309,19 @@ func (o Offer) Summarize() Summary {
 		PriceCents: o.PriceCents, MinPriceSeen: o.MinPriceSeen, PreviousPriceCents: o.PreviousPriceCents,
 		FirstSeen: o.FirstSeen, LastSeen: o.LastSeen, PriceChangedAt: pc,
 		ExpiredAt: o.ExpiredAt, EndsAt: o.EndsAt, Resolution: o.Resolution,
+	}.Scrubbed()
+}
+
+// Scrubbed drops every over-time field of a transient source's summary
+// (sourceterms, nagus-03bk). Put never stores them; this also hides rows stored
+// before that rule until their next poll or purge. Every adapter's read of a
+// Summary goes through it.
+func (s Summary) Scrubbed() Summary {
+	if sourceterms.Transient(s.SourceID, "") {
+		s.FirstSeen, s.PriceChangedAt = time.Time{}, time.Time{}
+		s.MinPriceSeen, s.PreviousPriceCents = 0, 0
 	}
+	return s
 }
 
 // PriceDropped reports whether the last price change was a DROP: both prices

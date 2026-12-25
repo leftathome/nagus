@@ -26,6 +26,7 @@ import (
 	"github.com/leftathome/nagus/internal/offer"
 	"github.com/leftathome/nagus/internal/pipeline"
 	"github.com/leftathome/nagus/internal/shipping"
+	"github.com/leftathome/nagus/internal/sourceterms"
 	"github.com/leftathome/nagus/internal/store"
 	valcompute "github.com/leftathome/nagus/internal/valuation/compute"
 )
@@ -448,6 +449,11 @@ const ebayHoldFor = offer.MaxHold
 //     life, so items are purged at 6h and offers use `purge` on the same window.
 //     The spec's intended end state is `summarize-decay`, but that requires a
 //     compliance judgement about the summary schema and stays OFF until validated.
+//   - transient sources (sourceterms: serverpartdeals, ToS s.13): deleted,
+//     offers and items alike, once unseen for the expiry grace period, i.e.
+//     when the offer is withdrawn or expires (nagus-03bk). Like eBay's purge it
+//     also runs after a failed or partial fetch: a cache does not outlive an
+//     outage.
 //   - everything else: no obligation to forget, so items are not purged and
 //     offers are retained in full. Purging them would also have been actively
 //     harmful -- a storefront that rate-limits us for a few hours would lose its
@@ -462,6 +468,9 @@ func retentionForSource(s SourceConfig) (staleAfter time.Duration, ret offer.Ret
 	}
 	// Three missed polls before an offer is considered gone.
 	expireAfter = 3 * interval
+	if sourceterms.Transient("shopify:"+strings.TrimSpace(s.Name), s.BaseURL) {
+		return expireAfter, offer.Retention{Policy: offer.Purge, Window: expireAfter}, expireAfter
+	}
 	if isMailDealSource(s) {
 		// A submitted deal (or a retailer promo product, nagus-3ua) surfaces
 		// while its email is inside the lookback window: once no poll
@@ -502,6 +511,11 @@ func buildSourceIngester(s SourceConfig, cc CategoryConfig, st store.Store, o ca
 	conn, err := buildConnectorForSource(s, cc, o)
 	if err != nil {
 		return nil, err
+	}
+	// A transient source is recognised by id on the read path, where rows
+	// carry no link: refuse a name that would hide it (sourceterms).
+	if sourceterms.Transient("", s.BaseURL) && !sourceterms.Transient(conn.SourceID(), "") {
+		return nil, fmt.Errorf("source %q: %s allows only temporary caching; it must be type shopify with a name starting %q", s.Name, s.BaseURL, "serverpartdeals")
 	}
 	if s.WineShipsTo != nil && s.Category != "wine" {
 		return nil, fmt.Errorf("source %q: wineShipsTo applies to wine sources only", s.Name)

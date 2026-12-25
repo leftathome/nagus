@@ -208,7 +208,7 @@ func buildEbayConnectorWith(base ebay.Config, name, fixture, clientID, clientSec
 
 // demoReference is the built-in offline reference (cents/TB by condition) used
 // by `search -offline` so the fixture-driven proof scores without the network.
-// Production scoring uses the live category.DefaultReferenceProductsURL feed.
+// Production scoring derives it from stored offers (hdd.StoreSource).
 var demoReference = category.StaticReference{CentsPerTB: map[string]int64{
 	"new":    1900,
 	"refurb": 1400,
@@ -222,7 +222,7 @@ func runSearch(args []string) error {
 	text := fs.String("text", "", "case-insensitive text match over title/tokens")
 	minCap := fs.Float64("min-capacity", category.DefaultMinCapacityTB, "hdd hard-filter capacity floor in TB")
 	limit := fs.Int("limit", 20, "max items to surface")
-	offline := fs.Bool("offline", false, "hdd: score against the built-in demo reference instead of the live feed")
+	offline := fs.Bool("offline", false, "hdd: score against the built-in demo reference instead of stored offers")
 	asJSON := fs.Bool("json", false, "emit results as JSON")
 	if err := fs.Parse(args); err != nil {
 		return err

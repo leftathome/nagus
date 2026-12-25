@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/leftathome/nagus/internal/connector/ebay"
 	"github.com/leftathome/nagus/internal/item"
+	"github.com/leftathome/nagus/internal/sourceterms"
 	"github.com/leftathome/nagus/internal/store"
 )
 
@@ -48,6 +48,12 @@ import (
 // against it. The exclusion is structural (PricePerTB skips refOffer.ebay) and
 // has no switch. Stats() and the refresh log line count what it costs.
 //
+// # Transient sources are never in the reference
+//
+// serverpartdeals ToS s.13 allows only temporary caching (nagus-03bk): its
+// items are surfaced and scored, and skipped here like eBay's. Both exclusions
+// come from sourceterms.ReferenceExclusion.
+//
 // # The self-comparison trap
 //
 // A reference computed over the same corpus being scored will, for a listing
@@ -77,28 +83,24 @@ type StoreSource struct {
 	cached   []refOffer
 	cachedAt time.Time
 
-	ebayExcluded atomic.Int64 // eBay offers dropped from the sample, cumulative per refresh
-	ebayMisses   atomic.Int64 // lookups that missed ONLY because eBay offers were excluded
-	misses       atomic.Int64 // all lookups that fell below MinSamples
+	ebayExcluded      atomic.Int64 // eBay offers dropped from the sample, cumulative per refresh
+	transientExcluded atomic.Int64 // transient-source offers dropped, likewise
+	excludedMisses    atomic.Int64 // lookups that missed ONLY because offers were excluded
+	misses            atomic.Int64 // all lookups that fell below MinSamples
 }
 
-// ReferenceStats makes the eBay exclusion visible: a silently thinner sample
+// ReferenceStats makes the exclusions visible: a silently thinner sample
 // would otherwise look identical to a healthy one.
 type ReferenceStats struct {
-	EbayExcluded int64 // eBay offers excluded across snapshot refreshes
-	Misses       int64 // lookups below MinSamples (no reference)
-	EbayMisses   int64 // subset of Misses that eBay offers alone would have satisfied
+	EbayExcluded      int64 // eBay offers excluded across snapshot refreshes
+	TransientExcluded int64 // transient-source offers excluded likewise
+	Misses            int64 // lookups below MinSamples (no reference)
+	ExcludedMisses    int64 // subset of Misses that the excluded offers would have satisfied
 }
 
 // Stats returns cumulative counters since process start.
 func (s *StoreSource) Stats() ReferenceStats {
-	return ReferenceStats{s.ebayExcluded.Load(), s.misses.Load(), s.ebayMisses.Load()}
-}
-
-// IsEbay reports whether a stored item or offer came from the eBay connector. Source ids
-// are "ebay" or "ebay:<name>" (ebay.Connector.SourceID).
-func IsEbay(sourceID string) bool {
-	return sourceID == ebay.SourceID || strings.HasPrefix(sourceID, ebay.SourceID+":")
+	return ReferenceStats{s.ebayExcluded.Load(), s.transientExcluded.Load(), s.misses.Load(), s.excludedMisses.Load()}
 }
 
 // ItemSearcher is the narrow slice of store.Store this source needs.
@@ -118,7 +120,7 @@ const (
 
 // refOffer is one comparable reduced to the three fields the reference needs.
 type refOffer struct {
-	ebay       bool // kept only to count what the exclusion cost; never in a median
+	excluded   string // why it may not be in a median ("" = it may); kept to count the cost
 	capacityTB float64
 	condition  string
 	centsPerTB int64
@@ -144,7 +146,7 @@ func (s *StoreSource) PricePerTB(ctx context.Context, capacityTB float64, condit
 	wantCondition := strings.ToLower(strings.TrimSpace(condition))
 
 	var matched []int64
-	ebayN := 0
+	excludedN := 0
 	for _, o := range offers {
 		if capacityBucket(o.capacityTB) != wantCapacity {
 			continue
@@ -152,16 +154,16 @@ func (s *StoreSource) PricePerTB(ctx context.Context, capacityTB float64, condit
 		if o.condition != wantCondition {
 			continue
 		}
-		if o.ebay {
-			ebayN++
+		if o.excluded != "" {
+			excludedN++
 			continue
 		}
 		matched = append(matched, o.centsPerTB)
 	}
 	if len(matched) < s.minSamples() {
 		s.misses.Add(1)
-		if len(matched)+ebayN >= s.minSamples() {
-			s.ebayMisses.Add(1)
+		if len(matched)+excludedN >= s.minSamples() {
+			s.excludedMisses.Add(1)
 		}
 		return 0, false, nil
 	}
@@ -193,16 +195,20 @@ func (s *StoreSource) offers(ctx context.Context) ([]refOffer, error) {
 		}
 		offers = append(offers, o)
 	}
-	nEbay := 0
+	nEbay, nTransient := 0, 0
 	for _, o := range offers {
-		if o.ebay {
+		switch o.excluded {
+		case sourceterms.ExcludedEbay:
 			nEbay++
+		case sourceterms.ExcludedTransient:
+			nTransient++
 		}
 	}
 	s.ebayExcluded.Add(int64(nEbay))
+	s.transientExcluded.Add(int64(nTransient))
 	st := s.Stats()
-	log.Printf("hdd reference: %d offers, %d eBay excluded from reference (licence s.9.5); misses=%d ebay_caused=%d",
-		len(offers), nEbay, st.Misses, st.EbayMisses)
+	log.Printf("hdd reference: %d offers, sample=%d; excluded from reference: ebay=%d transient=%d; misses=%d excluded_caused=%d",
+		len(offers), len(offers)-nEbay-nTransient, nEbay, nTransient, st.Misses, st.ExcludedMisses)
 	s.cached, s.cachedAt = offers, now
 	return offers, nil
 }
@@ -227,7 +233,7 @@ func toRefOffer(it item.Item) (refOffer, bool) {
 		return refOffer{}, false
 	}
 	return refOffer{
-		ebay:       IsEbay(it.SourceID),
+		excluded:   sourceterms.ReferenceExclusion(it.SourceID, it.SourceURL),
 		capacityTB: capTB,
 		condition:  cond,
 		centsPerTB: int64(float64(it.PriceCents)/capTB + 0.5),

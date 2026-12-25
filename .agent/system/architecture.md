@@ -56,6 +56,19 @@ front of the read path. Prod runs postgres.
    an offer's existence is weak price evidence; made-AND-fulfilled is strong.
    `Offer.Outcome` (unknown|sold|unsold) carries that, defaulting to unknown.
 
+## Source terms: `internal/sourceterms`
+
+The one place that says which sources are restricted, fixed in code. Every price
+reference (hdd, compute, any future one) asks `ReferenceExclusion` before it
+admits a sample: eBay (s.9.5) and transient sources are out. A TRANSIENT source
+(serverpartdeals, ToS s.13, nagus-03bk) also keeps no price history
+(`Store.Put` in all three offer adapters stores no first_seen, lowest price,
+price change or history rows, and `Summary.Scrubbed` hides any stored earlier)
+and is purged, offers and items, once unseen for three polls, after failed
+fetches too. So its rows carry only the current price, last_seen, status and
+expiry, and never appear in `new_deals`. Taking a transient source out of the
+config leaves its rows in place: retention runs from its ingester.
+
 ## Retention is a property of the SOURCE
 
 Not of the category evaluating it. eBay's License 8.1(b) requires forgetting
@@ -201,8 +214,8 @@ and the refresh log line count the exclusions and the misses they cause.
 ### Compute reference
 
 `valuation/compute.Build` indexes stored compute items by `model_key` as
-used-condition, bare-key prices; an item whose source is eBay (`hdd.IsEbay`) is
-never indexed. A listing's reference is the median of the OTHER indexed
+used-condition, bare-key prices; an item from eBay or a transient source
+(`sourceterms.ReferenceExclusion`) is never indexed. A listing's reference is the median of the OTHER indexed
 listings of its key; below 5 (`minReferenceSamples`) it gets
 `unknown-no-reference`, unranked, with the reason in the rationale, and there
 is no fallback. Condition factors and RAM/storage credits are config

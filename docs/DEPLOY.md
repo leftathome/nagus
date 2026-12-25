@@ -275,3 +275,17 @@ curl -s -X POST localhost:8080/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 curl localhost:8080/watches
 ```
+
+## Transient sources (serverpartdeals)
+
+serverpartdeals' terms allow only temporary caching (nagus-03bk,
+`internal/sourceterms`; not configurable). On the first ingest pass of each such
+source after the upgrade nagus removes what it had stored and logs the counts:
+
+- `ingest: <source> is transient-only: N stored offers, M with price-history fields and K price points to drop`
+- `ingest: purged N <source> offers past their retention window`
+- `ingest: purged N stale <source> items older than <window>`
+
+Live offers are re-stored without history; anything unseen for three polls is
+deleted. The `hdd reference:` and `compute reference:` log lines show the
+remaining sample and how many items the exclusions kept out.

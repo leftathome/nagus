@@ -5,6 +5,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/leftathome/nagus/internal/sourceterms"
 )
 
 // MemoryStore is the in-process reference implementation of Store. It is the
@@ -104,6 +106,15 @@ func (m *MemoryStore) Put(ctx context.Context, o Offer) error {
 	}
 	if o.Status == StatusActive {
 		o.ExpiredAt = time.Time{}
+	}
+	if sourceterms.Transient(o.SourceID, o.SourceURL) {
+		// No price history for a transient source (nagus-03bk): nothing over
+		// time is kept, and what was stored before is dropped.
+		o.FirstSeen, o.PriceChangedAt = time.Time{}, time.Time{}
+		o.MinPriceSeen, o.PreviousPriceCents = 0, 0
+		m.offers[o.ID] = o
+		delete(m.history, o.ID)
+		return nil
 	}
 	m.offers[o.ID] = o
 	anchor, row := HistoryRows(prior, incomingPrice, o.Currency, observedAt, o.PriceChangedAt)

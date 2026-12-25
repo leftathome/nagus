@@ -48,6 +48,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/leftathome/nagus/internal/sourceterms"
 )
 
 // Condition tiers understood by this package. Item.Condition is a free
@@ -411,11 +413,12 @@ func capacityBucket(tb float64) float64 {
 }
 
 // ShopifySource is a ReferenceSource backed by a Shopify storefront's public
-// `products.json` feed (e.g. ServerPartDeals). See the package doc for why
+// `products.json` feed. See the package doc for why
 // this was chosen as the v1 primary reference source.
 type ShopifySource struct {
 	// ProductsURL is the full products.json URL, e.g.
-	// "https://www.serverpartdeals.com/products.json?limit=250".
+	// "https://store.example/products.json?limit=250". A transient source
+	// (sourceterms) is refused.
 	ProductsURL string
 	// HTTPClient is used for the fetch; if nil, http.DefaultClient is used.
 	HTTPClient *http.Client
@@ -457,6 +460,9 @@ func (s *ShopifySource) httpClient() *http.Client {
 func (s *ShopifySource) PricePerTB(ctx context.Context, capacityTB float64, condition string) (int64, bool, error) {
 	if capacityTB <= 0 {
 		return 0, false, ErrInvalidCapacity
+	}
+	if why := sourceterms.ReferenceExclusion("", s.ProductsURL); why != "" {
+		return 0, false, fmt.Errorf("hdd: %s may not be a price reference (%s source)", s.ProductsURL, why)
 	}
 	offers, err := s.offers(ctx)
 	if err != nil {
