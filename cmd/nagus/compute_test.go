@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -155,8 +156,8 @@ func TestComputeAttributesAreExposureConstrained(t *testing.T) {
 }
 
 // The surface pass behind /search feeds nagus_compute_items on /metrics, and
-// every unscored row says why in its rationale (the fixture store has too few
-// comparables for any verdict).
+// every unscored row says why in its rationale (the fixture is one store, so no
+// key has the two sources a verdict needs).
 func TestComputeOutcomeMetricAfterSearch(t *testing.T) {
 	_, srv := computeRun(t, `{}`)
 	if body := do(t, srv, http.MethodGet, "/metrics").Body.String(); strings.Contains(body, "nagus_compute_items") {
@@ -165,13 +166,27 @@ func TestComputeOutcomeMetricAfterSearch(t *testing.T) {
 	do(t, srv, http.MethodGet, "/search?category=compute")
 	body := do(t, srv, http.MethodGet, "/metrics").Body.String()
 	for _, w := range []string{
-		`nagus_compute_items{class="sff",outcome="below_min_samples"} 3`,
-		`nagus_compute_items{class="sbc",outcome="below_min_samples"} 1`,
+		`nagus_compute_items{class="sff",outcome="below_min_sources"} 3`,
+		`nagus_compute_items{class="sbc",outcome="below_min_sources"} 1`,
 		`nagus_compute_items{class="sff",outcome="scored"} 0`,
 	} {
 		if !strings.Contains(body, w) {
 			t.Errorf("/metrics lacks %s", w)
 		}
+	}
+	// Every considered item is counted under exactly one outcome.
+	sum := 0
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "nagus_compute_items{") {
+			n, err := strconv.Atoi(line[strings.LastIndex(line, " ")+1:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum += n
+		}
+	}
+	if sum != 4 {
+		t.Errorf("outcomes sum to %d, want the 4 stored items", sum)
 	}
 }
 

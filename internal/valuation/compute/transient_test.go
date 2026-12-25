@@ -20,7 +20,7 @@ func TestBuildExcludesTransientSources(t *testing.T) {
 		mk("host", "shopify:renamed", "https://serverpartdeals.com/products/x"),
 		mk("ebay", "ebay", ""),
 	})
-	if _, n := ix.Reference("k", ""); n != 1 {
+	if _, n, _ := ix.reference("k", variantGroup{}); n != 1 {
 		t.Fatalf("samples = %d, want only the beelink one", n)
 	}
 	if ix.excluded["transient"] != 2 || ix.excluded["ebay"] != 1 {

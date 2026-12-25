@@ -21,6 +21,8 @@ type spec struct {
 
 var seq int
 
+var twoSources = []string{"shopify:a", "shopify:b"}
+
 func mk(s spec) item.Item {
 	seq++
 	at := map[string]string{"compute_class": s.class, "model_key": s.key, "listing_format": "fixed"}
@@ -44,11 +46,12 @@ func mk(s spec) item.Item {
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
-// five non-eBay used barebones of one key, equivalent prices 10..14 thousand.
+// five non-eBay used barebones of one key, equivalent prices 10..14 thousand,
+// from two sources whose medians are both 12 thousand.
 func barebones(key string) []item.Item {
 	var out []item.Item
-	for _, p := range []int64{10000, 11000, 12000, 13000, 14000} {
-		out = append(out, mk(spec{src: "shopify:a", class: "sff", key: key, cond: "used", price: p, ram: "0", sto: "0"}))
+	for i, p := range []int64{10000, 11000, 12000, 13000, 14000} {
+		out = append(out, mk(spec{src: twoSources[i%2], class: "sff", key: key, cond: "used", price: p, ram: "0", sto: "0"}))
 	}
 	return out
 }
@@ -65,8 +68,8 @@ func TestWorkedRatiosPerClass(t *testing.T) {
 			name: "sff",
 			comps: func() []item.Item {
 				var o []item.Item
-				for _, p := range []int64{8000, 9000, 10000, 11000, 12000} { // + 4736 credit, used
-					o = append(o, mk(spec{src: "shopify:a", class: "sff", key: "K1", cond: "used", price: p + 4736, ram: "16", sto: "256", kind: "ssd"}))
+				for i, p := range []int64{8000, 9000, 10000, 11000, 12000} { // + 4736 credit, used
+					o = append(o, mk(spec{src: twoSources[i%2], class: "sff", key: "K1", cond: "used", price: p + 4736, ram: "16", sto: "256", kind: "ssd"}))
 				}
 				return o
 			}(),
@@ -77,8 +80,8 @@ func TestWorkedRatiosPerClass(t *testing.T) {
 			name: "server",
 			comps: func() []item.Item {
 				var o []item.Item
-				for _, p := range []int64{20000, 22000, 24000, 26000, 28000} {
-					o = append(o, mk(spec{src: "shopify:b", class: "server", key: "K2", cond: "used", price: p + 10400, ram: "64", sto: "4000", kind: "hdd"}))
+				for i, p := range []int64{20000, 22000, 24000, 26000, 28000} {
+					o = append(o, mk(spec{src: twoSources[i%2], class: "server", key: "K2", cond: "used", price: p + 10400, ram: "64", sto: "4000", kind: "hdd"}))
 				}
 				return o
 			}(),
@@ -89,8 +92,8 @@ func TestWorkedRatiosPerClass(t *testing.T) {
 			name: "mac",
 			comps: func() []item.Item {
 				var o []item.Item
-				for _, p := range []int64{55000, 55000, 66000, 77000, 88000} { // equiv 50000 50000 60000 70000 80000
-					o = append(o, mk(spec{src: "shopify:c", class: "mac", key: "K3", cond: "refurb", price: p, ram: "16", sto: "512"}))
+				for i, p := range []int64{44000, 55000, 66000, 77000, 88000} { // equiv 40000..80000, both source medians 60000
+					o = append(o, mk(spec{src: twoSources[i%2], class: "mac", key: "K3", cond: "refurb", price: p, ram: "16", sto: "512"}))
 				}
 				return o
 			}(),
@@ -101,8 +104,8 @@ func TestWorkedRatiosPerClass(t *testing.T) {
 			name: "sbc",
 			comps: func() []item.Item {
 				var o []item.Item
-				for _, p := range []int64{6000, 6000, 6000, 6000, 6000} {
-					o = append(o, mk(spec{src: "shopify:d", class: "sbc", key: "K4", cond: "used", price: p, ram: "8", sto: "0"}))
+				for i, p := range []int64{5800, 5900, 6000, 6100, 6200} {
+					o = append(o, mk(spec{src: twoSources[i%2], class: "sbc", key: "K4", cond: "used", price: p, ram: "8", sto: "0"}))
 				}
 				return o
 			}(),
@@ -129,11 +132,11 @@ func TestReferenceExcludesTheListingItself(t *testing.T) {
 	comps := barebones("K") // equiv 10k..14k, median 12k
 	l := mk(spec{src: "shopify:a", class: "sff", key: "K", cond: "used", price: 90000, ram: "0", sto: "0"})
 	ix := Build(Config{}, append(comps, l))
-	ref, n := ix.Reference("K", l.ID)
+	ref, n, _ := ix.reference("K", groupOf(l))
 	if n != 5 || ref != 12000 {
 		t.Fatalf("reference excluding L = %v over %d, want 12000 over 5", ref, n)
 	}
-	if _, n := ix.Reference("K", ""); n != 6 {
+	if _, n, _ := ix.reference("K", variantGroup{}); n != 6 {
 		t.Fatalf("with L: %d samples, want 6", n)
 	}
 	// L is the 5th comparable of a four-comparable key: its own price must
@@ -155,8 +158,8 @@ func TestEbayNeverFeedsTheReference(t *testing.T) {
 		}
 	}
 	after := Build(Config{}, withEbay)
-	r0, n0 := before.Reference("K", "")
-	r1, n1 := after.Reference("K", "")
+	r0, n0, _ := before.reference("K", variantGroup{})
+	r1, n1, _ := after.reference("K", variantGroup{})
 	if r0 != r1 || n0 != n1 || r0 != 12000 || n0 != 5 {
 		t.Fatalf("reference moved: %v/%d -> %v/%d", r0, n0, r1, n1)
 	}
@@ -202,7 +205,7 @@ func TestNoClassFallback(t *testing.T) {
 		all = append(all, mk(spec{src: "shopify:a", class: "sff", key: "OTHER", cond: "used", price: int64(10000 + i), ram: "0", sto: "0"}))
 	}
 	l := mk(spec{src: "ebay", class: "sff", key: "K", cond: "used", price: 12000, ram: "0", sto: "0"})
-	if r := Build(Config{}, all).Assess(l); r.Outcome != OutcomeBelowMinSamples || r.Samples != 0 {
+	if r := Build(Config{}, all).Assess(l); r.Outcome != OutcomeBelowMinSources || r.Samples != 0 {
 		t.Fatalf("10 other sff, none with the key: %+v", r)
 	}
 }

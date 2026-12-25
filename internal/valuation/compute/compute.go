@@ -1,8 +1,11 @@
 // Package compute is the reference and score for the compute category
 // (docs/design/2026-12-15-compute-category.md section 3).
 //
-// The reference price of a model key is the median of the equivalent prices of
-// the OTHER stored, comparable, NON-EBAY listings with that key. An eBay
+// The reference price of a model key is the median of the per-source medians of
+// the equivalent prices of the OTHER stored, comparable, NON-EBAY listings with
+// that key. Identical spec+price variants of one source (colour, plug) are one
+// comparable, a listing's own variants are never its reference, and a verdict
+// needs comparables from at least MinReferenceSources sources (nagus-wvcd). An eBay
 // listing is scored against it but never feeds it (eBay API License s.9.5,
 // owner decision 2026-12-18, nagus-onw). The exclusion is structural: Build
 // drops eBay and transient-source items (sourceterms.ReferenceExclusion), and
@@ -28,9 +31,12 @@ import (
 // Outcomes: why a stored item did or did not get a verdict. Every item the
 // surface considers lands in exactly one.
 const (
-	OutcomeScored            = "scored"
-	OutcomeNoModelKey        = "no_model_key"
-	OutcomeBelowMinSamples   = "below_min_samples"
+	OutcomeScored          = "scored"
+	OutcomeNoModelKey      = "no_model_key"
+	OutcomeBelowMinSamples = "below_min_samples"
+	// OutcomeBelowMinSources: the comparables come from fewer than
+	// MinReferenceSources sources. Checked before the sample count.
+	OutcomeBelowMinSources   = "below_min_sources"
 	OutcomeAuction           = "auction"
 	OutcomeBundle            = "bundle"
 	OutcomeNonUSD            = "non_usd"
@@ -46,7 +52,11 @@ const (
 	verdictGoodMax             = 0.95
 	verdictMarketMax           = 1.10
 	DefaultMinReferenceSamples = 5
-	DefaultCacheTTL            = 5 * time.Minute
+	// MinReferenceSources is fixed: one store's variant ladder is not a market.
+	// shortcut: sources are told apart by source id, so one store configured as
+	// two sources counts twice; compare hosts if a config ever does that.
+	MinReferenceSources = 2
+	DefaultCacheTTL     = 5 * time.Minute
 	// DefaultMaxAge is the Shopify window: the 30-day SeenAt bound of
 	// hdd.StoreSource.
 	DefaultMaxAge = hdd.DefaultRefMaxAge
@@ -54,7 +64,7 @@ const (
 
 // Outcomes lists every outcome, for the metric and the sum test.
 var Outcomes = []string{
-	OutcomeScored, OutcomeNoModelKey, OutcomeBelowMinSamples, OutcomeAuction, OutcomeBundle,
+	OutcomeScored, OutcomeNoModelKey, OutcomeBelowMinSamples, OutcomeBelowMinSources, OutcomeAuction, OutcomeBundle,
 	OutcomeNonUSD, OutcomeSpecUnknown, OutcomeFilteredCondition, OutcomeFilteredPrice, OutcomeCreditExceedsPrice, OutcomeValuationError,
 }
 
@@ -142,7 +152,8 @@ type Result struct {
 	Outcome string
 	Verdict string // a score verdict; unknown-no-reference unless Outcome == scored
 	Ratio   float64
-	// Samples is the number of other non-eBay comparables with the item's key.
+	// Samples is the number of other non-eBay comparables with the item's key,
+	// identical variants counted once.
 	Samples int
 }
 
@@ -159,13 +170,27 @@ func (r Result) Signal() score.DealSignal {
 type Index struct {
 	cfg   Config
 	byKey map[string][]comparable
+	// collapsed counts the items dropped as identical variants of a comparable.
+	collapsed int
 	// excluded counts the items the source terms kept out, by reason.
 	excluded map[string]int
 }
 
 type comparable struct {
-	id    string
+	group variantGroup
 	equiv float64 // cents, used-condition price of the bare key
+}
+
+// variantGroup identifies listings of one source that differ in nothing that
+// prices them (colour and plug variants).
+type variantGroup struct {
+	source, key, ram, storage, kind, condition string
+	price                                      int64
+}
+
+func groupOf(it item.Item) variantGroup {
+	at := it.Attributes
+	return variantGroup{it.SourceID, at["model_key"], at["ram_gb"], at["storage_gb"], at["storage_kind"], it.Condition, it.PriceCents}
 }
 
 // Build indexes items. An eBay or transient-source item is never indexed,
@@ -173,14 +198,20 @@ type comparable struct {
 func Build(cfg Config, items []item.Item) *Index {
 	cfg = cfg.WithDefaults()
 	ix := &Index{cfg: cfg, byKey: map[string][]comparable{}, excluded: map[string]int{}}
+	seen := map[variantGroup]bool{}
 	for _, it := range items {
 		if why := sourceterms.ReferenceExclusion(it.SourceID, it.SourceURL); why != "" {
 			ix.excluded[why]++
 			continue
 		}
 		if outcome, equiv := ix.equiv(it); outcome == "" {
-			k := it.Attributes["model_key"]
-			ix.byKey[k] = append(ix.byKey[k], comparable{it.ID, equiv})
+			g := groupOf(it)
+			if seen[g] {
+				ix.collapsed++
+				continue
+			}
+			seen[g] = true
+			ix.byKey[g.key] = append(ix.byKey[g.key], comparable{g, equiv})
 		}
 	}
 	return ix
@@ -248,16 +279,21 @@ func intAttr(it item.Item, name string) (int, bool) {
 	return n, err == nil && n >= 0
 }
 
-// Reference is the median equivalent price for key, excluding the item with
-// excludeID, and the sample count. n is 0 when nothing is indexed.
-func (ix *Index) Reference(key, excludeID string) (ref float64, n int) {
-	var v []float64
+// reference is the median of the per-source median equivalent prices for key,
+// leaving out the excluded variant group, with the comparable and source counts.
+func (ix *Index) reference(key string, exclude variantGroup) (ref float64, n, sources int) {
+	bySource := map[string][]float64{}
 	for _, c := range ix.byKey[key] {
-		if c.id != excludeID {
-			v = append(v, c.equiv)
+		if c.group != exclude {
+			bySource[c.group.source] = append(bySource[c.group.source], c.equiv)
+			n++
 		}
 	}
-	return median(v), len(v)
+	var medians []float64
+	for _, v := range bySource {
+		medians = append(medians, median(v))
+	}
+	return median(medians), n, len(bySource)
 }
 
 // Assess scores one item against the index.
@@ -266,7 +302,10 @@ func (ix *Index) Assess(it item.Item) Result {
 	if outcome != "" {
 		return Result{Outcome: outcome, Verdict: score.VerdictUnknownNoReference}
 	}
-	ref, n := ix.Reference(it.Attributes["model_key"], it.ID)
+	ref, n, sources := ix.reference(it.Attributes["model_key"], groupOf(it))
+	if sources < MinReferenceSources {
+		return Result{Outcome: OutcomeBelowMinSources, Verdict: score.VerdictUnknownNoReference, Samples: n}
+	}
 	if n < ix.cfg.MinSamples {
 		return Result{Outcome: OutcomeBelowMinSamples, Verdict: score.VerdictUnknownNoReference, Samples: n}
 	}
@@ -342,7 +381,7 @@ func (s *Source) Index(ctx context.Context) (*Index, error) {
 	for _, c := range s.ix.byKey {
 		n += len(c)
 	}
-	log.Printf("compute reference: %d items, sample=%d across %d model keys; excluded from reference: ebay=%d transient=%d",
-		len(items), n, len(s.ix.byKey), s.ix.excluded[sourceterms.ExcludedEbay], s.ix.excluded[sourceterms.ExcludedTransient])
+	log.Printf("compute reference: %d items, sample=%d across %d model keys; %d identical variants collapsed; excluded from reference: ebay=%d transient=%d",
+		len(items), n, len(s.ix.byKey), s.ix.collapsed, s.ix.excluded[sourceterms.ExcludedEbay], s.ix.excluded[sourceterms.ExcludedTransient])
 	return s.ix, nil
 }

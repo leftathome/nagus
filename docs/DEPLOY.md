@@ -288,4 +288,5 @@ source after the upgrade nagus removes what it had stored and logs the counts:
 
 Live offers are re-stored without history; anything unseen for three polls is
 deleted. The `hdd reference:` and `compute reference:` log lines show the
-remaining sample and how many items the exclusions kept out.
+remaining sample and how many items the exclusions kept out; `compute reference:`
+also counts the identical variants it collapsed.
