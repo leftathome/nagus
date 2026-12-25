@@ -41,14 +41,14 @@ func putCompute(t *testing.T, st store.Store, src, class, key, cond string, pric
 // on the one great item (an eBay listing, scored against non-eBay data).
 func TestComputeSurfaceOutcomesSumAndWatch(t *testing.T) {
 	st := store.NewMemoryStore()
-	for _, p := range []int64{10000, 11000, 12000, 13000, 14000} { // reference 12000
-		putCompute(t, st, "shopify:store", "sff", "K", "used", p, nil)
+	for i, p := range []int64{10000, 11000, 12000, 13000, 14000} { // two stores, reference 12000
+		putCompute(t, st, []string{"shopify:store", "shopify:other"}[i%2], "sff", "K", "used", p, nil)
 	}
 	great := putCompute(t, st, "ebay:compute", "sff", "K", "used", 9000, nil) // 0.75
 	putCompute(t, st, "ebay:compute", "sff", "K", "used", 12000, nil)         // market
 	putCompute(t, st, "ebay:compute", "sff", "K", "used", 20000, nil)         // poor
 	putCompute(t, st, "ebay:compute", "sff", "", "used", 12000, nil)          // no_model_key
-	putCompute(t, st, "ebay:compute", "sff", "LONELY", "used", 12000, nil)    // below_min_samples
+	putCompute(t, st, "ebay:compute", "sff", "LONELY", "used", 12000, nil)    // below_min_sources
 	putCompute(t, st, "ebay:compute", "sff", "K", "used", 12000, map[string]string{"listing_format": "auction"})
 	putCompute(t, st, "ebay:compute", "sff", "K", "used", 12000, map[string]string{"bundle": "true"})
 	putCompute(t, st, "ebay:compute", "sff", "K", "used", 12000, map[string]string{"ram_gb": ""})
@@ -81,7 +81,7 @@ func TestComputeSurfaceOutcomesSumAndWatch(t *testing.T) {
 	// Only the three eBay listings are scored. Each of the 5 store listings
 	// has just 4 OTHER comparables, so it is below the minimum itself.
 	for o, n := range map[string]int{
-		valcompute.OutcomeScored: 3, valcompute.OutcomeBelowMinSamples: 5 + 2, valcompute.OutcomeNoModelKey: 1, valcompute.OutcomeAuction: 1,
+		valcompute.OutcomeScored: 3, valcompute.OutcomeBelowMinSamples: 5, valcompute.OutcomeBelowMinSources: 2, valcompute.OutcomeNoModelKey: 1, valcompute.OutcomeAuction: 1,
 		valcompute.OutcomeBundle: 1, valcompute.OutcomeSpecUnknown: 1, valcompute.OutcomeFilteredCondition: 2,
 		valcompute.OutcomeFilteredPrice: 1,
 	} {
@@ -89,7 +89,7 @@ func TestComputeSurfaceOutcomesSumAndWatch(t *testing.T) {
 			t.Errorf("%s = %d, want %d (all: %v)", o, got[o], n, got)
 		}
 	}
-	if tally.Get("unknown", valcompute.OutcomeBelowMinSamples) != 1 || tally.Get("mac", valcompute.OutcomeFilteredPrice) != 1 {
+	if tally.Get("unknown", valcompute.OutcomeBelowMinSources) != 1 || tally.Get("mac", valcompute.OutcomeFilteredPrice) != 1 {
 		t.Error("class label wrong")
 	}
 	if !strings.Contains(strings.Join(logs, "\n"), "compute: surface pass: considered=17 ") {

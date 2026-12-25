@@ -148,8 +148,8 @@ func TestEbaySourcesOnOneKeysetShareOneBudget(t *testing.T) {
 	}
 }
 
-// Outermost path: a run config with a Shopify store (5 comparables of one key)
-// and an eBay compute source on the same key. The eBay listing is scored; it
+// Outermost path: a run config with two Shopify stores (5 comparables of one key
+// between them) and an eBay compute source on the same key. The eBay listing is scored; it
 // does not feed the reference, so each store listing, which needs 5 OTHER
 // non-eBay comparables, still has only 4.
 func TestEbayComputeItemsAreScoredButNotTheReference(t *testing.T) {
@@ -158,9 +158,12 @@ func TestEbayComputeItemsAreScoredButNotTheReference(t *testing.T) {
 	for i, price := range []int{110, 120, 130, 140, 150} {
 		prods = append(prods, fmt.Sprintf(`{"id":%d,"title":"Lenovo ThinkCentre M920q Tiny i5-8500T 16GB 256GB NVMe","handle":"p-%d","body_html":"","vendor":"S","product_type":"Mini PC","tags":["Refurbished"],"published_at":"2026-12-01T00:00:00-05:00","variants":[{"id":%d,"title":"Default Title","price":"%d.00","compare_at_price":null,"sku":"S%d","available":true}]}`, i+1, i+1, i+100, price, i))
 	}
-	shop := filepath.Join(dir, "shop.json")
-	if err := os.WriteFile(shop, []byte(`{"products":[`+strings.Join(prods, ",")+`]}`), 0o600); err != nil {
-		t.Fatal(err)
+	// Both stores' median is 130.
+	shop, shop2 := filepath.Join(dir, "shop.json"), filepath.Join(dir, "shop2.json")
+	for path, p := range map[string][]string{shop: {prods[0], prods[2], prods[4]}, shop2: {prods[1], prods[3]}} {
+		if err := os.WriteFile(path, []byte(`{"products":[`+strings.Join(p, ",")+`]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	ebayFx := filepath.Join(dir, "ebay.json")
 	if err := os.WriteFile(ebayFx, []byte(`{"total":1,"itemSummaries":[{"itemId":"v1|1|0","title":"Lenovo ThinkCentre M920q Tiny i5-8500T 16GB 256GB NVMe","conditionId":"2500","itemWebUrl":"https://www.ebay.com/itm/1","price":{"value":"60.00","currency":"USD"}}]}`), 0o600); err != nil {
@@ -168,6 +171,7 @@ func TestEbayComputeItemsAreScoredButNotTheReference(t *testing.T) {
 	}
 	cfg := `{"sources":[
 	 {"name":"store","category":"compute","type":"shopify","baseUrl":"https://s.example.test","fixture":` + quote(shop) + `,"intervalMinutes":60},
+	 {"name":"store2","category":"compute","type":"shopify","baseUrl":"https://s2.example.test","fixture":` + quote(shop2) + `,"intervalMinutes":60},
 	 {"name":"m920q","category":"compute","type":"ebay","query":"m920q","ebayCategories":["Mini PCs"],"fixture":` + quote(ebayFx) + `,"intervalMinutes":30}],
 	 "categories":{"compute":{}}}`
 	cfgPath := filepath.Join(dir, "config.json")

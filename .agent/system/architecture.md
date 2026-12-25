@@ -215,15 +215,20 @@ and the refresh log line count the exclusions and the misses they cause.
 
 `valuation/compute.Build` indexes stored compute items by `model_key` as
 used-condition, bare-key prices; an item from eBay or a transient source
-(`sourceterms.ReferenceExclusion`) is never indexed. A listing's reference is the median of the OTHER indexed
-listings of its key; below 5 (`minReferenceSamples`) it gets
-`unknown-no-reference`, unranked, with the reason in the rationale, and there
-is no fallback. Condition factors and RAM/storage credits are config
+(`sourceterms.ReferenceExclusion`) is never indexed. Items of one source that
+agree on key, RAM, storage, condition and price (colour/plug variants) are one
+comparable, and a listing's own variants are never its reference. The reference
+is the median of the per-source medians of the OTHER comparables of its key.
+A verdict needs them from >= 2 sources (fixed; `below_min_sources`, checked
+first) and >= 5 of them (`minReferenceSamples`; `below_min_samples`). Otherwise
+the listing is `unknown-no-reference`, unranked, with the reason in the
+rationale, and there is no fallback. Condition factors and RAM/storage credits are config
 (`categories.compute`). Every pass counts items by outcome
 (`pipeline.Surface.AfterPass` -> `nagus_compute_items{class,outcome}`, latest
 whole-category pass); the counts sum to the items considered. Watch it after a
-deploy: `below_min_samples` is expected to dominate until more non-eBay
-sources exist. The `hdd` category does not yet share this code.
+deploy: `below_min_sources` is expected to dominate until two sources share
+model keys (on the 2026-12-23 prod snapshot, none did: no compute row had a
+verdict). The `hdd` category does not yet share this code.
 
 ## Deployment
 

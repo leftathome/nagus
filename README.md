@@ -56,8 +56,9 @@ bottlings -- TTB label approvals (`ttbcola` source) -- never offers.
 
 A fifth category, **compute** (servers, small form factor PCs, single board
 computers, Mac mini / Mac Studio), is scored against a reference built from
-non-eBay listings only (eBay listings are scored, never a source; below 5
-comparables of a model key there is no verdict, `unknown-no-reference`).
+non-eBay listings only (eBay listings are scored, never a source; identical
+variants count once, and below 5 comparables of a model key from at least 2
+sources there is no verdict, `unknown-no-reference`).
 Listings carry typed specs (`compute_class`, `model`, `chip`, `ram_gb`, `storage_gb`,
 `model_key`, ...; an unknown spec is absent, never 0). eBay and the store
 sources follow in later slices. See
