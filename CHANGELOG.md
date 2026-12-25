@@ -6,6 +6,80 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-25
+
+### Upgrade notes
+
+- **serverpartdeals is transient-only** (owner ruling 2026-12-24, ToS s.13). Its
+  offers feed no price reference, keep no price history, and are purged once
+  unseen for 3 polls (3h for `serverpartdeals`, 9h for
+  `serverpartdeals-servers`).
+  - The first ingest pass of each of those sources after the deploy drops the
+    stored history fields and points, and purges rows already past the window.
+    This cannot be undone. Look for:
+    - `ingest: <source> is transient-only: N stored offers, M with price-history fields and K price points to drop`
+    - `ingest: purged N <source> offers past their retention window`
+    - `ingest: purged N stale <source> items older than <window>`
+  - A fetch outage or rate limit longer than the window deletes that source's
+    rows until the next good poll.
+  - Its rows never appear in `new_deals`.
+  - A listing from any other source that links to serverpartdeals.com (e.g. an
+    emailed deal) also keeps no price history and feeds no reference, but is
+    not purged early.
+  - The hdd reference sample shrinks to an estimated 44 (not measured after the
+    change): of 226 reference offers on prod, 69 are eBay's and already
+    excluded, and about 113 are serverpartdeals' and now leave too. Expect many
+    more `unknown-no-reference`, so the `cheap-big-hdd` watch (strong verdict
+    `great`) can go quiet.
+- **Compute verdicts go from 276 to 0 on current data** (replay of 426 prod rows
+  from 2026-12-23; owner accepted 2026-12-25). Identical variants now count once
+  and a verdict needs comparables from at least 2 sources, and no model key spans
+  two. Compute rows read `unknown-no-reference` (328 of the 426 as
+  `below_min_sources`), and any watch on strong compute verdicts stays silent
+  until a second store sells the same models and a key has at least 5 distinct
+  comparables. Prod's current config defines no compute watch.
+- **No schema change** (v0.18.1..0.19.0 touches no migration, table or column)
+  and no chart template or values change. Stored data does change: see the
+  serverpartdeals purge above.
+- **gitops**: bump BOTH the HelmRelease `chart.spec.version` and
+  `values.image.tag` to `0.19.0`.
+- **Rollback** is a redeploy of 0.18.1. It does not bring back purged rows or
+  price history; live offers return on the next poll, and 0.18.1 treats
+  serverpartdeals offers as first seen then, so `new_deals` can report them as
+  new. It also puts
+  serverpartdeals back into the price reference with price history, which the
+  2026-12-24 ruling does not allow.
+
+### Changed
+
+- **serverpartdeals is treated as transient-only (nagus-03bk).**
+  `internal/sourceterms` is the one place, in code and with no config switch,
+  that says which sources may feed a price reference (eBay and serverpartdeals
+  may not) and which are transient. Transient rows carry no `first_seen_at`,
+  `price_changed_at`, `previous_price_cents`, `lowest_price_cents` or
+  `at_lowest_price`, and `price_history` serves no points for them. nagus now
+  refuses to start a source on serverpartdeals.com whose type is not `shopify`
+  or whose name does not start with `serverpartdeals`; prod's two names pass.
+- **The `hdd reference:` log line** now reports the sample size and the offers
+  excluded as `ebay=` and `transient=`; `ebay_caused=` is now `excluded_caused=`.
+
+### Fixed
+
+- **Compute references no longer count one store's variant ladder as a market
+  (nagus-6xb7, for nagus-wvcd).** Items of one source that agree on model key,
+  RAM, storage (size and kind), condition and price (colour and plug variants)
+  are one comparable, and a listing's own variants are never its reference. The
+  reference is the median of per-source medians. Below 2 reference sources the
+  outcome is `below_min_sources`, counted in `nagus_compute_items`. A new
+  `compute reference:` log line shows the sample, the variants collapsed and the
+  exclusions.
+
+### Documentation
+
+- Design for RAM, SSD and CPU price references and barebones-equivalent compute
+  pricing (nagus-1ish, `docs/design/2026-12-24-parts-references.md`). Design
+  only; apart from the two changes above, none of it is built.
+
 ## [0.18.1] - 2026-12-23
 
 ### Upgrade notes
