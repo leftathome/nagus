@@ -35,7 +35,7 @@ const (
 )
 
 // promoUserAgent identifies nagus on retailer image hosts and redirectors.
-const promoUserAgent = "nagus-promo-vision/1 (+https://github.com/leftathome/nagus)"
+const promoUserAgent = "Agent/nagus nagus-promo-vision/1 (+https://github.com/leftathome/nagus)"
 
 // promoRuntime is the state every promo source shares.
 type promoRuntime struct {

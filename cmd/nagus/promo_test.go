@@ -179,3 +179,9 @@ func TestWineShipsToConfig(t *testing.T) {
 		t.Fatal("an empty wineShipsTo must stay distinguishable from an absent one")
 	}
 }
+
+func TestPromoUserAgentHasAgentToken(t *testing.T) {
+	if !strings.Contains(promoUserAgent, "Agent/nagus") {
+		t.Fatalf("%q lacks Agent/nagus", promoUserAgent)
+	}
+}

@@ -105,7 +105,7 @@ const (
 	// store never waits.
 	DefaultPageDelay = 3 * time.Second
 	// DefaultUserAgent identifies the poller politely.
-	DefaultUserAgent = "nagus/0.2 (+https://github.com/leftathome/nagus)"
+	DefaultUserAgent = "Agent/nagus nagus/0.2 (+https://github.com/leftathome/nagus)"
 )
 
 // collectionHandleRe is a Shopify collection handle. Checked because the

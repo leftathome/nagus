@@ -290,8 +290,8 @@ func TestUserAgentIsSent(t *testing.T) {
 	if _, err := NewConnector(Config{Name: "s", BaseURL: srv.URL}).Fetch(context.Background()); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
-	if !strings.HasPrefix(ua, "nagus/") {
-		t.Errorf("User-Agent = %q, want a nagus identifier", ua)
+	if !strings.Contains(ua, "Agent/nagus") || !strings.Contains(ua, "nagus/") {
+		t.Errorf("User-Agent = %q, want Agent/nagus and a nagus/ identifier", ua)
 	}
 }
 
