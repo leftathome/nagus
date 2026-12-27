@@ -77,7 +77,7 @@ type Prober struct {
 	MaxBody int64
 }
 
-const defaultUserAgent = "nagus-fingerprint/1 (+personal deal tracker; polite, one request at a time)"
+const defaultUserAgent = "Agent/nagus nagus-fingerprint/1 (+personal deal tracker; polite, one request at a time)"
 
 var (
 	reVinoInit     = regexp.MustCompile(`Vinoshipper\.init\(\s*(\d+)`)

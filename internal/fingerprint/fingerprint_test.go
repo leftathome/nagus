@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -112,5 +113,11 @@ func TestDynamics365Assets(t *testing.T) {
 	srv := site(t, `<link href="/_msdyn365/_scnr/app.css"><img src="https://images-us-prod.cms.commerce.dynamics.com/x.png">`, nil)
 	if r := probe(t, srv); r.Platform != Dynamics365 {
 		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestDefaultUserAgentHasAgentToken(t *testing.T) {
+	if !strings.Contains(defaultUserAgent, "Agent/nagus") {
+		t.Fatalf("%q lacks Agent/nagus", defaultUserAgent)
 	}
 }

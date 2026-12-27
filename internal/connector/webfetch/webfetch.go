@@ -15,7 +15,7 @@ import (
 )
 
 // DefaultUserAgent identifies nagus to small winery hosts.
-const DefaultUserAgent = "nagus/0.3 (+https://github.com/leftathome/nagus; personal deal tracker)"
+const DefaultUserAgent = "Agent/nagus nagus/0.3 (+https://github.com/leftathome/nagus; personal deal tracker)"
 
 // ErrRateLimited is returned when the host kept answering 429.
 var ErrRateLimited = errors.New("rate limited by host")

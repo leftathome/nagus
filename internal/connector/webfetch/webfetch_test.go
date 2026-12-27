@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -67,5 +68,20 @@ func TestGetNon200IsAnError(t *testing.T) {
 	defer srv.Close()
 	if _, err := (&Client{HTTP: srv.Client()}).Get(context.Background(), srv.URL, nil); err == nil {
 		t.Fatal("401 must be an error")
+	}
+}
+
+// Shopify's agent terms require "Agent/<name>" in every agent User-Agent.
+func TestGetSendsAgentToken(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("User-Agent")
+	}))
+	defer srv.Close()
+	if _, err := (&Client{}).Get(context.Background(), srv.URL, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "Agent/nagus") {
+		t.Fatalf("User-Agent %q lacks Agent/nagus", got)
 	}
 }
