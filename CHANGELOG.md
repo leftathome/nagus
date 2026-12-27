@@ -6,6 +6,48 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-27
+
+### Upgrade notes
+
+- **The only change in the running binary is the User-Agent.**
+- **No schema change** (v0.19.0..cac0ed9 touches no migration, table or column;
+  the only `.sql` files added are the manual ops scripts below) and no chart
+  template or values change.
+- **gitops**: bump BOTH the HelmRelease `chart.spec.version` and
+  `values.image.tag` to `0.19.1`.
+- **Rollback** is a redeploy of the 0.19.0 chart and image, which drops the
+  `Agent/nagus` token again.
+
+### Fixed
+
+- **Every User-Agent that nagus sets now carries `Agent/nagus` (nagus-hu5q).**
+  Shopify's newer store terms (section 14, Agents) require agents to identify
+  themselves that way. The four strings:
+  - Shopify connector:
+    `Agent/nagus nagus/0.2 (+https://github.com/leftathome/nagus)`
+  - Shared web fetcher (`ttbcola`, `commerce7`, `dynamics365`, `orderport`,
+    `rpilocator`, `vinoshipper`):
+    `Agent/nagus nagus/0.3 (+https://github.com/leftathome/nagus; personal deal tracker)`
+  - Promo image and link fetches:
+    `Agent/nagus nagus-promo-vision/1 (+https://github.com/leftathome/nagus)`
+  - `nagus fingerprint`:
+    `Agent/nagus nagus-fingerprint/1 (+personal deal tracker; polite, one request at a time)`
+
+  Clients that set no User-Agent of their own (eBay, Zillapi, Rentcast, geo,
+  vision, quark, glovebox) are unchanged.
+
+### Ops
+
+- `scripts/ops/scrub-serverpartdeals-7d.sql`: reference record of the one-off
+  serverpartdeals scrub run on 2026-12-24. Not a schedule.
+- `scripts/ops/purge-source.sql`: deletes all rows of one source.
+  Count-guarded. `finish=ROLLBACK` is the dry run; `finish` is required and has
+  no default.
+- `chateau-ste-michelle` was removed from the prod config and its rows purged on
+  2026-12-27 because its site terms ban bots (nagus-cemi). This was a config
+  change and a manual purge, not code in this release.
+
 ## [0.19.0] - 2026-12-25
 
 ### Upgrade notes
